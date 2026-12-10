@@ -1,0 +1,45 @@
+/* Design tokens — "lab notebook": warm paper, black ink, one signal color,
+   and one color per thinking group. Everything else derives from these. */
+:root {
+  /* Surfaces */
+  --paper: #efece4;
+  --paper-2: #e5e1d6;
+  --paper-3: #d9d4c6;
+  --ink: #141414;
+  --ink-2: #4b4840;
+  --ink-3: #807b70;
+  --rule: rgb(20 20 20 / 0.14);
+  --rule-strong: rgb(20 20 20 / 0.85);
+  --grid-dot: rgb(20 20 20 / 0.11);
+
+  /* Signal */
+  --signal: #ff4a1c;
+  --signal-ink: #b52c0a;
+  --ok: #0b8a5f;
+  --warn: #c7820a;
+
+  /* Thinking groups */
+  --g-math: #2b4cff;
+  --g-bool: #0b8a5f;
+  --g-struct: #d98b00;
+  --g-break: #ff4a1c;
+
+  /* Code */
+  --code-bg: #141414;
+  --code-fg: #ece8de;
+  --code-dim: #77736a;
+  --code-kw: #ff8a65;
+  --code-num: #a9b8ff;
+  --code-op: #f2c14e;
+
+  /* Type */
+  --font-display: 'Karantina', 'IBM Plex Sans Hebrew', system-ui, sans-serif;
+  --font-body: 'IBM Plex Sans Hebrew', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Code', monospace;
+
+  /* Space & shape */
+  --gutter: clamp(16px, 4vw, 48px);
+  --max: 1200px;
+  --radius: 2px;
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+}
