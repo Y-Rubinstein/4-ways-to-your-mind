@@ -74,11 +74,117 @@ describe('זרימה מלאה: ראשון ← דומה מדי ← משפחה א�
     expect(editor(3)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
-    expect(screen.getByRole('heading', { name: 'הפרופיל בדרך' })).toBeInTheDocument();
-    const stat = (label: string) => screen.getByText(label).nextElementSibling;
-    expect(stat('פתרונות')).toHaveTextContent('2 / 4');
+    expect(screen.getByRole('heading', { name: /המתמטיקאי/ })).toBeInTheDocument();
+    const persistence = screen.getByRole('region', { name: 'התמדה' });
+    const stat = (label: string) => within(persistence).getByText(label).nextElementSibling;
     expect(stat('ניסיונות')).toHaveTextContent('3');
     expect(stat('דומה מדי')).toHaveTextContent('1');
+    expect(screen.getAllByRole('listitem', { name: /^דרך \d$/ })).toHaveLength(2);
+  });
+});
+
+describe('שלב 3: זרימה מלאה עד מסך הפרופיל (החלטות 12, 13, 34, 46)', () => {
+  test('ארבעה פתרונות ← ארכיטיפ, תיאור, מדדים, תגים, פתרונות וגלריה', async () => {
+    start();
+    await submit(1, 'x => 12 - x');
+    await submit(2, 'x => 35 / x');
+    expect(within(slot(2)).getByRole('status')).toHaveTextContent('אותו רעיון, כלי אחר');
+    await submit(3, 'x => x ^ 2');
+    await submit(4, 'x => ({5:7, 7:5})[x]');
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי — לפרופיל/ }));
+
+    expect(screen.getByRole('heading', { name: /המתמטיקאי/ })).toBeInTheDocument();
+    expect(screen.getByText(/התחלת בחשבון/)).toBeInTheDocument();
+    expect(screen.getByText(/לקחת רעיון אחד/)).toBeInTheDocument();
+
+    expect(screen.getByRole('img', { name: 'רוחב: 3 מתוך 3 קבוצות' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '4 כלים שונים, 2 רעיונות שונים' })).toBeInTheDocument();
+    const levels = screen.getByRole('region', { name: 'מסלול הרמות' });
+    expect(within(levels).getAllByRole('img', { name: /^רמה:/ })).toHaveLength(4);
+    expect(screen.getByRole('region', { name: 'עצמאות' })).toHaveTextContent('4 מתוך 4 נמצאו בלי רמז');
+    expect(screen.getByRole('region', { name: 'מקוריות' })).toHaveTextContent('יחושב בשלב 4');
+
+    expect(screen.getByText('עצמאי לגמרי')).toBeInTheDocument();
+    expect(screen.getByText('רעיון אחד, הרבה כלים')).toBeInTheDocument();
+    expect(screen.queryByText('סימני AI')).not.toBeInTheDocument();
+
+    // הגלריה: משפחה שלא נוסתה, ולחיצה על הדוגמה מציגה הסבר
+    const gallery = screen.getByRole('heading', { name: 'הדרכים שלא חשבת עליהן' }).parentElement!;
+    const example = within(gallery).getByRole('button', { name: /"57"\.replace/ });
+    expect(example).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(example);
+    expect(example).toHaveAttribute('aria-expanded', 'true');
+    expect(within(gallery).getByText(/מוחק את x מהמחרוזת/)).toBeVisible();
+    expect(within(gallery).queryByText(/סכום קבוע/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'שוב מההתחלה' }));
+    expect(screen.getByRole('heading', { name: 'ארבע דרכים' })).toBeInTheDocument();
+  });
+});
+
+describe('החלטות 47–49: להסביר במילים', () => {
+  const openWords = async () => {
+    await submit(1, 'x => x');
+    fireEvent.click(within(slot(1)).getByRole('button', { name: /אסביר במילים/ }));
+  };
+  const explain = (text: string) => {
+    fireEvent.change(screen.getByRole('textbox', { name: 'ההסבר שלך במילים לדרך 1' }), { target: { value: text } });
+    fireEvent.click(within(slot(1)).getByRole('button', { name: 'זה הרעיון שלי' }));
+  };
+
+  test('הכפתור מופיע רק אחרי "לא עובד" או שגיאת תחביר', async () => {
+    start();
+    expect(within(slot(1)).queryByRole('button', { name: /אסביר במילים/ })).not.toBeInTheDocument();
+    await submit(1, 'x => x');
+    expect(within(slot(1)).getByRole('button', { name: /אסביר במילים/ })).toBeInTheDocument();
+  });
+
+  test('הסבר ← שלד ← מילוי 7 ו-5 ← המשבצת מלאה ✍️', async () => {
+    start();
+    await openWords();
+    explain('מערך שבו המספרים יושבים במקומות');
+    const confirm = within(slot(1)).getByRole('group', { name: 'לזה התכוונת?' });
+    fireEvent.change(within(confirm).getByRole('spinbutton', { name: 'הערך של a (דרך 1)' }), { target: { value: '7' } });
+    fireEvent.change(within(confirm).getByRole('spinbutton', { name: 'הערך של b (דרך 1)' }), { target: { value: '5' } });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'בדיקה' }));
+
+    await waitFor(() => expect(editor(2)).toBeInTheDocument());
+    expect(within(slot(1)).getByText('מבני נתונים · מערך לפי אינדקס')).toBeInTheDocument();
+    expect(within(slot(1)).getByText('✍️ פתרון במילים')).toBeInTheDocument();
+    expect(within(slot(1)).getByText('[0, 1, 2, 3, 4, 7, 6, 5][x]', { exact: false })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    expect(screen.getByText(/רעיון אחד שלך הגיע במילים ולא בקוד/)).toBeInTheDocument();
+  });
+
+  test('"12 פחות המספר" — כל הפרמטרים בטקסט, "לזה התכוונת?" עם הקוד', async () => {
+    start();
+    await openWords();
+    explain('12 פחות המספר');
+    const confirm = within(slot(1)).getByRole('group', { name: 'לזה התכוונת?' });
+    expect(within(confirm).getByText('x => 12 - x')).toHaveAttribute('dir', 'ltr');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'כן, לזה' }));
+    await waitFor(() => expect(editor(2)).toBeInTheDocument());
+  });
+
+  test('"10 פחות המספר" — הכיוון ברור, המספרים לא', async () => {
+    start();
+    await openWords();
+    explain('10 פחות המספר');
+    fireEvent.click(within(slot(1)).getByRole('button', { name: 'כן, לזה' }));
+    await waitFor(() =>
+      expect(within(slot(1)).getByRole('status')).toHaveTextContent('הכיוון ברור, אבל משהו בפרטים לא מסתדר'),
+    );
+  });
+
+  test('בלי התאמה — ההסבר נשמר ומוצג בפרופיל', async () => {
+    start();
+    await openWords();
+    explain('משהו עם הסדר של המספרים');
+    expect(within(slot(1)).getByText(/ההסבר נשמר/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    expect(screen.getByRole('heading', { name: 'רעיונות שלא הגיעו לקוד' })).toBeInTheDocument();
+    expect(screen.getByText('משהו עם הסדר של המספרים')).toBeInTheDocument();
   });
 });
 
@@ -117,7 +223,7 @@ describe('החלטה 4: הדבקה נפסלת ונרשמת', () => {
     expect(screen.queryByRole('textbox', { name: 'עורך הקוד של דרך 2' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
-    expect(screen.getByText('🤖 סימני AI').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByText('סימני AI')).toBeInTheDocument();
   });
 });
 

@@ -1,5 +1,6 @@
 // ממפה Verdict להודעת משוב לממשק: גוון, כותרת, גוף והערות.
-import { getFamily, getGroup } from '../engine/families';
+import { getFamily, getGroup, type FamilyId } from '../engine/families';
+import { continuesIdea } from '../profile/ideas';
 import type { AttemptVerdict } from './state';
 import { UI_TEXTS } from './texts';
 
@@ -12,13 +13,17 @@ export interface FeedbackView {
   readonly notes: readonly string[];
 }
 
-export function describeVerdict(verdict: AttemptVerdict): FeedbackView {
+/**
+ * @param previousFamilies משפחות הפתרונות שהתקבלו לפני הפתרון הזה — כדי לזהות "אותו רעיון, כלי אחר" (החלטה 46).
+ */
+export function describeVerdict(verdict: AttemptVerdict, previousFamilies: readonly FamilyId[] = []): FeedbackView {
   const t = UI_TEXTS.titles;
   switch (verdict.kind) {
     case 'accepted': {
       const family = getFamily(verdict.family);
       const group = getGroup(family.group);
       const notes: string[] = [];
+      if (continuesIdea(verdict.family, previousFamilies)) notes.push(UI_TEXTS.sameIdea);
       if (verdict.equivalentTo !== null) notes.push(UI_TEXTS.equivalent(verdict.equivalentTo + 1));
       if (verdict.stringNote) notes.push(UI_TEXTS.stringNote);
       if (family.isBreakthrough) return { tone: 'wow', title: t.wow, message: '', notes };

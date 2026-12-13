@@ -250,3 +250,87 @@
     flex: 1;
   }
 }
+
+/* ---------- Explain in words (decisions 47–49) ---------- */
+.words {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.words-confirm {
+  padding: 12px 14px;
+  border: 1px dashed var(--ink-3);
+}
+
+.words-confirm legend {
+  padding-inline: 6px;
+  font-weight: 600;
+}
+
+.words-label {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.words-field {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  resize: vertical;
+}
+
+.words-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.words-option code {
+  padding: 4px 10px;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-size: 14px;
+}
+
+.skeleton {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  white-space: pre;
+}
+
+.skeleton-hole {
+  width: 4.5em;
+  padding: 2px 4px;
+  border: 1px dashed var(--code-op);
+  background: var(--ink);
+  color: var(--code-op);
+  font-size: 14px;
+  text-align: center;
+}
+
+.words-saved {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.words-quote {
+  margin: 0;
+  padding: 6px 12px;
+  border-inline-start: 3px solid var(--ink-3);
+  font-size: 14px;
+  color: var(--ink-2);
+}

@@ -5,13 +5,14 @@ import {
   createIntegrity, isSuspicious, recordEdit, type EditChange, type IntegrityState,
 } from '../challenge/integrity';
 import {
-  SLOT_COUNT, aiVerdict, createChallenge, finishChallenge, previousForEngine, recordAttempt, revealHint,
-  type ChallengeResult, type ChallengeState,
+  SLOT_COUNT, aiVerdict, createChallenge, finishChallenge, previousForEngine, recordAttempt, recordExplanation,
+  revealHint, wordSlotsUsed, type ChallengeResult, type ChallengeState,
 } from '../challenge/state';
 import { UI_TEXTS } from '../challenge/texts';
+import { MAX_WORD_SLOTS } from '../challenge/words';
 import { QuietClock, Topbar } from './bits';
 import { useEnv } from './env';
-import { Slot } from './Slot';
+import { Slot, type WordsSubmission } from './Slot';
 
 interface ChallengeProps {
   readonly nickname: string;
@@ -63,7 +64,27 @@ export function Challenge({ nickname, onFinish }: ChallengeProps) {
     }
   };
 
+  /**
+   * החלטות 48, 49: המשתמש אישר קוד שנבנה מהתבנית — מריצים אותו כרגיל, כולל "דומה מדי".
+   * הקוד לא עובר את זיהוי ההדבקה: הוא נבנה מהמספרים של המשתמש, לא הודבק.
+   */
+  const handleWords = async (slot: number, { code, words, extracted, filled }: WordsSubmission) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const raw = await analyze(code, previousForEngine(state), executor);
+      const verdict = raw.kind === 'broken' ? { ...raw, message: UI_TEXTS.wrongParams } : raw;
+      const input = {
+        slot, code, verdict, paste: false, inhumanSpeed: false, viaWords: true, words, wordsParams: { extracted, filled },
+      };
+      setState((s) => recordAttempt(s, input, now()));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const solved = state.accepted.length;
+  const wordsLeft = Math.max(0, MAX_WORD_SLOTS - wordSlotsUsed(state));
   return (
     <div className="page">
       <Topbar>
@@ -91,9 +112,13 @@ export function Challenge({ nickname, onFinish }: ChallengeProps) {
                 solution={state.accepted.find((a) => a.slot === i)}
                 draft={drafts[i]}
                 busy={busy}
+                previousFamilies={state.accepted.filter((a) => a.slot < i).map((a) => a.family)}
+                wordsLeft={wordsLeft}
                 onEdit={handleEdit(i)}
                 onCheck={() => void handleCheck(i)}
                 onHint={() => setState((s) => revealHint(s, i))}
+                onSaveExplanation={(text) => setState((s) => recordExplanation(s, i, text, now()))}
+                onAcceptWords={(submission) => void handleWords(i, submission)}
               />
             ))}
           </ol>

@@ -5,6 +5,7 @@ import { getFamily, type FamilyId, type GroupId, type LevelId } from '../engine/
 import type { Fingerprint } from '../engine/fingerprint';
 import { nextHint, type HintId } from './hints';
 import { UI_TEXTS } from './texts';
+import { MAX_WORD_SLOTS } from './words';
 
 export const SLOT_COUNT = 4;
 
@@ -29,6 +30,28 @@ export interface Attempt {
   readonly hintsBefore: readonly HintId[];
   readonly paste: boolean;
   readonly inhumanSpeed: boolean;
+  /** הניסיון נבנה מהסבר במילים שהמשתמש אישר (החלטות 48, 49). `code` הוא הקוד שנבנה מהתבנית. */
+  readonly viaWords: boolean;
+  /** ההסבר המקורי, אם viaWords. */
+  readonly words: string | null;
+  /** מה יצא מהניסיון במילים. wrong-params: הכיוון זוהה, המספרים לא עבדו. */
+  readonly wordsOutcome: WordsOutcome | null;
+  /** הפרמטרים שחולצו מהטקסט, ואלה שהמשתמש מילא בשלד. */
+  readonly wordsParams: WordsParams | null;
+}
+
+export type WordsOutcome = 'accepted' | 'similar' | 'wrong-params' | 'rejected';
+
+export interface WordsParams {
+  readonly extracted: Readonly<Record<string, number>>;
+  readonly filled: Readonly<Record<string, number>>;
+}
+
+function wordsOutcomeOf(verdict: AttemptVerdict): WordsOutcome {
+  if (verdict.kind === 'accepted') return 'accepted';
+  if (verdict.kind === 'similar') return 'similar';
+  if (verdict.kind === 'broken') return 'wrong-params';
+  return 'rejected';
 }
 
 export interface AcceptedSolution {
@@ -45,6 +68,19 @@ export interface AcceptedSolution {
   readonly hintsBefore: readonly HintId[];
   /** כמה ניסיונות היו במשבצת עד שהתקבל (כולל המתקבל). */
   readonly attempts: number;
+  /** פתרון במילים (החלטה 48): נספר ברוחב, לא ברמה ולא בעצמאות. */
+  readonly viaWords: boolean;
+  readonly words: string | null;
+  readonly wordsParams: WordsParams | null;
+}
+
+/** הסבר במילים שלא הפך לפתרון: אין התאמה, או שהמשתמש דחה את ההצעה (החלטות 47, 48). */
+export interface Explanation {
+  readonly slot: number;
+  readonly text: string;
+  readonly msFromSlotStart: number;
+  readonly msFromStart: number;
+  readonly hintsBefore: readonly HintId[];
 }
 
 export type SlotStatus = 'locked' | 'active' | 'done';
@@ -62,6 +98,7 @@ export interface ChallengeState {
   readonly slots: readonly SlotState[];
   readonly accepted: readonly AcceptedSolution[];
   readonly history: readonly Attempt[];
+  readonly explanations: readonly Explanation[];
 }
 
 /** מה שעובר לשלב 3 (הפרופיל). */
@@ -76,6 +113,8 @@ export interface ChallengeResult {
   readonly history: readonly Attempt[];
   /** כל הרמזים שנחשפו בכל משבצת, גם אם לא היה אחריהם ניסיון. */
   readonly hintsBySlot: readonly (readonly HintId[])[];
+  /** הסברים במילים, לפי הסדר שבו נכתבו (החלטה 47). */
+  readonly explanations: readonly Explanation[];
 }
 
 export function createChallenge(nickname: string, now: number): ChallengeState {
@@ -90,6 +129,7 @@ export function createChallenge(nickname: string, now: number): ChallengeState {
     })),
     accepted: [],
     history: [],
+    explanations: [],
   };
 }
 
@@ -123,12 +163,23 @@ export interface AttemptInput {
   readonly verdict: AttemptVerdict;
   readonly paste: boolean;
   readonly inhumanSpeed: boolean;
+  /** ניסיון שנבנה מהסבר במילים (החלטה 48). */
+  readonly viaWords?: boolean;
+  readonly words?: string;
+  readonly wordsParams?: WordsParams;
+}
+
+/** כמה משבצות כבר מולאו במילים (החלטה 48: עד MAX_WORD_SLOTS). */
+export function wordSlotsUsed(state: ChallengeState): number {
+  return state.accepted.filter((a) => a.viaWords).length;
 }
 
 /** רושם ניסיון בהיסטוריה. פתרון שהתקבל סוגר את המשבצת ופותח את הבאה (החלטה 1). */
 export function recordAttempt(state: ChallengeState, input: AttemptInput, now: number): ChallengeState {
   const slot = state.slots[input.slot];
   if (!slot || slot.status !== 'active') return state;
+  const viaWords = input.viaWords === true;
+  if (viaWords && wordSlotsUsed(state) >= MAX_WORD_SLOTS) return state;
 
   const msFromSlotStart = now - (slot.openedAt ?? now);
   const attempt: Attempt = {
@@ -140,6 +191,10 @@ export function recordAttempt(state: ChallengeState, input: AttemptInput, now: n
     hintsBefore: slot.hints,
     paste: input.paste,
     inhumanSpeed: input.inhumanSpeed,
+    viaWords,
+    words: viaWords ? (input.words ?? null) : null,
+    wordsOutcome: viaWords ? wordsOutcomeOf(input.verdict) : null,
+    wordsParams: viaWords ? (input.wordsParams ?? { extracted: {}, filled: {} }) : null,
   };
   const history = [...state.history, attempt];
   const { verdict } = input;
@@ -161,6 +216,9 @@ export function recordAttempt(state: ChallengeState, input: AttemptInput, now: n
     msFromSlotStart,
     hintsBefore: slot.hints,
     attempts: history.filter((a) => a.slot === input.slot).length,
+    viaWords,
+    words: attempt.words,
+    wordsParams: attempt.wordsParams,
   };
   let slots = replaceSlot(state.slots, input.slot, { ...slot, status: 'done', lastVerdict: verdict });
   const next = input.slot + 1;
@@ -179,6 +237,21 @@ export function revealHint(state: ChallengeState, slotIndex: number): ChallengeS
   return { ...state, slots: replaceSlot(state.slots, slotIndex, { ...slot, hints: [...slot.hints, hint] }) };
 }
 
+/** שומר הסבר במילים במשבצת הפעילה. טקסט ריק או משבצת לא פעילה — אין שינוי. */
+export function recordExplanation(state: ChallengeState, slotIndex: number, text: string, now: number): ChallengeState {
+  const slot = state.slots[slotIndex];
+  const trimmed = text.trim();
+  if (!slot || slot.status !== 'active' || trimmed === '') return state;
+  const explanation: Explanation = {
+    slot: slotIndex,
+    text: trimmed,
+    msFromSlotStart: now - (slot.openedAt ?? now),
+    msFromStart: now - state.startedAt,
+    hintsBefore: slot.hints,
+  };
+  return { ...state, explanations: [...state.explanations, explanation] };
+}
+
 export function aiVerdict(): AiVerdict {
   return { kind: 'ai', message: UI_TEXTS.ai };
 }
@@ -193,5 +266,6 @@ export function finishChallenge(state: ChallengeState, now: number): ChallengeRe
     solutions: state.accepted,
     history: state.history,
     hintsBySlot: state.slots.map((s) => s.hints),
+    explanations: state.explanations,
   };
 }

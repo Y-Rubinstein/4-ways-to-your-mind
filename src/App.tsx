@@ -2,12 +2,13 @@ import { useState } from 'react';
 import './styles/global.css';
 import './App.css';
 import './components/challenge.css';
+import './components/profile.css';
 import DesignPreview from './DesignPreview';
 import { generateNickname, rerollNickname } from './challenge/nickname';
 import type { ChallengeResult } from './challenge/state';
 import { Challenge } from './components/Challenge';
 import { EnvProvider, defaultEnv, type ChallengeEnv } from './components/env';
-import { ResultScreen } from './components/ResultScreen';
+import { ProfileScreen } from './components/ProfileScreen';
 import { Welcome } from './components/Welcome';
 
 type Screen = { name: 'welcome' } | { name: 'challenge' } | { name: 'result'; result: ChallengeResult };
@@ -21,7 +22,7 @@ function Flow() {
   }
   if (screen.name === 'result') {
     return (
-      <ResultScreen
+      <ProfileScreen
         result={screen.result}
         onRestart={() => {
           setNickname(generateNickname());
