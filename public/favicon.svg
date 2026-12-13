@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 34">
+  <!-- Brand mark: ink tile with one cut corner (as .brand-mark), offset signal shadow, hand-drawn "4". -->
+  <polygon points="2,2 34,2 34,34 10.96,34 2,25.04" fill="#ff4a1c"/>
+  <polygon points="0,0 32,0 32,32 8.96,32 0,23.04" fill="#141414"/>
+  <path d="M20 6.5 V25.5 M20 6.5 L9 19 H24.5" fill="none" stroke="#efece4" stroke-width="3.4" stroke-linecap="square" stroke-linejoin="miter"/>
+</svg>
