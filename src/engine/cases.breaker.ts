@@ -1,10 +1,11 @@
 // מקרי "פורץ" — ניסיונות להפיל את המנוע. expect נקבע לפי DECISIONS, לא לפי מה שהמנוע מחזיר היום.
-// בכל מקרה, ההערה "מנוע:" מתעדת מה המנוע מחזיר כרגע (לפי מעקב אחרי הקוד, בלי הרצה).
+// ההערות "מנוע:" מתעדות מה המנוע החזיר *לפני* סבב התיקונים (החלטות 42–53). אחרי הסבב כל המקרים עוברים.
+// מקרים שה-expect שלהם עודכן בסבב מסומנים "עודכן:".
 //
-// BREAKER_CASES      — אותו מבנה כמו CASES; בטוח להריץ עם analyze(code, [], syncExecutor).
+// BREAKER_CASES      — אותו מבנה כמו CASES; בטוח להריץ עם analyze(code, [], syncExecutor). (cases.breaker.test.ts)
 // BREAKER_SEQUENCES  — כמו CASES, ועוד previous (פתרונות שהתקבלו קודם, לפי הסדר). בטוח להריץ.
 // BREAKER_WORKER_ONLY — אסור להריץ עם syncExecutor: הם תוקעים את vitest או מזהמים את התהליך שלו.
-// BREAKER_QUESTIONS  — ההחלטות לא מכריעות. אין expect; צריך /decision.
+// BREAKER_QUESTIONS  — שאלות פתוחות. כולן הוכרעו בהחלטות 42–53 ועברו ל-BREAKER_CASES (סעיף 6).
 import type { SolutionCase } from './cases';
 import type { FamilyId, LevelId } from './families';
 
@@ -72,10 +73,11 @@ export const BREAKER_CASES: readonly SolutionCase[] = [
 
   // ── 3. סיווג שגוי (החלטות 7, 10, 11, 32) ──
   // מנוע: accepted, constant-sum, generalizing. find אינו ב-COMPLEMENT_METHODS, ולכן "x - n" הופך לסכום קבוע.
+  // עודכן (היה complement, generalizing): find בוחר לפי תשובת כן/לא של ה-callback — החלטה 45.
   {
     code: 'x => [5, 7].find(n => n - x)',
-    expect: ok('complement', 'generalizing'),
-    why: 'החלטות 10, 27: אותה טכניקה כמו [5, 7].filter(n => n - x)[0] (מקרה קיים) — סילוק מתוך [5, 7]',
+    expect: { kind: 'disguised', what: 'find' },
+    why: 'החלטה 45: find בוחר את האיבר הראשון שהתשובה עליו "כן" — תנאי מוסווה',
   },
   // מנוע: accepted, constant-sum, direct. mathFunction נבדק רק על Math.xxx.
   {
@@ -96,10 +98,16 @@ export const BREAKER_CASES: readonly SolutionCase[] = [
     why: 'החלטה 10: המחרוזת בפרמטר ברירת מחדל — עדיין מערך לפי אינדקס',
   },
   // מנוע: accepted, constant-sum, direct.
+  // עודכן (היה array-index, deep): Reflect חסום כולו — החלטה 43.
   {
     code: 'x => Reflect.get([..."1234765"], x - 1)',
+    expect: { kind: 'unsafe' },
+    why: 'החלטה 43: Reflect חסום באופן כללי',
+  },
+  {
+    code: 'x => [..."1234765"][x - 1]',
     expect: ok('array-index', 'deep', true),
-    why: 'החלטה 10: גישה לפי אינדקס דרך Reflect.get',
+    why: 'החלטה 10: אותה גישה לפי אינדקס, בלי Reflect',
   },
   // מנוע: accepted, breakthrough. אין ObjectExpression עם 5 ו-7, ו-m אינו ב-arrayNames.
   {
@@ -164,6 +172,38 @@ export const BREAKER_CASES: readonly SolutionCase[] = [
   { code: 'x => [12 - x]', expect: { kind: 'broken' }, why: 'החלטה 31: [7] מופיע במפורש ברשימה' },
   { code: 'x => 12n - BigInt(x)', expect: { kind: 'broken' }, why: 'החלטה 31: 7n מופיע במפורש ברשימה' },
   { code: 'x => (12 - x).toFixed(1)', expect: ok('constant-sum', 'direct', true), why: 'החלטות 5, 31: "7.0" היא מחרוזת מספרית' },
+
+  // ── 6. השאלות הפתוחות — הוכרעו בהחלטות 42–53 ──
+  { code: 'x => { try { ({ 7: {} })[x].y; return 5; } catch { return 7; } }', expect: { kind: 'disguised', what: 'try/catch' }, why: 'החלטה 45: catch שמחזיר ערך הוא ענף' },
+  { code: 'x => [({ 5: 7 })[x]?.valueOf(), 5].find(Number)', expect: { kind: 'disguised', what: '?.' }, why: 'החלטה 45: ?. ו-find הם בחירה לפי כן/לא' },
+  { code: 'x => { let r = 7; for (const _ of Array(x - 5)) r = 5; return r; }', expect: { kind: 'disguised', what: 'for-of' }, why: 'החלטה 45: לולאה שרצה או לא רצה לפי x ורק דורסת ערך' },
+  { code: 'x => 6 - String(x).localeCompare("6")', expect: { kind: 'disguised', what: 'localeCompare' }, why: 'החלטה 45: localeCompare היא השוואה שמחזירה מספר' },
+  { code: 'x => ({ true: 7, false: 5 })[!(x - 5)]', expect: { kind: 'disguised' }, why: 'החלטה 45: בוליאני כמפתח בטבלה' },
+  { code: 'x => [7, 5][[5, 7].indexOf(x)]', expect: { kind: 'disguised', what: 'indexOf' }, why: 'החלטה 45: מיקום שמשמש כאינדקס' },
+  { code: 'x => ~~(35 / x)', expect: ok('constant-product', 'deep'), why: 'החלטה 48: ~~ הוא עיגול, כמו Math.floor' },
+  { code: 'x => (12 - x) | 0', expect: ok('constant-sum', 'direct'), why: 'החלטה 48: | 0 הוא עיגול' },
+  { code: 'x => 0b1100 - x', expect: ok('constant-sum', 'direct'), why: 'החלטה 46: הכלי במסלול של x הוא החיסור' },
+  { code: 'x => parseInt("1100", 2) - x', expect: ok('constant-sum', 'direct'), why: 'החלטות 46, 47: parseInt של קבוע הוא קבוע' },
+  { code: 'class Calc { static run(x) { return 12 - x; } }\nconst swap = x => Calc.run(x);', expect: ok('constant-sum', 'direct'), why: 'החלטה 49: מחלקה נבדקת לפי מה שבתוכה' },
+  { code: 'const FIVE = 5, SEVEN = 7;\nx => FIVE + SEVEN - x', expect: ok('constant-sum', 'generalizing'), why: 'החלטות 47, 48: אחרי נרמול הקבועים — 5 + 7 - x' },
+  { code: 'const [a, b] = [5, 7];\nx => a + b - x', expect: ok('constant-sum', 'generalizing'), why: 'החלטה 47: פירוק מערך קבוע' },
+  { code: 'x => ("5" + "7").split(x).join("")', expect: ok('complement', 'creative', true), why: 'החלטה 46: split לפי x על אוסף קבוע — השלמה' },
+  { code: 'x => "" + (12 - x)', expect: ok('constant-sum', 'direct', true), why: 'החלטה 48: שרשור מחרוזת אינו פעולה' },
+  { code: 'x => (12 - x) + "e0"', expect: { kind: 'broken' }, why: 'החלטה 53: "7e0" אינה מחרוזת מספרית' },
+  { code: 'const helper = n => n;\n12 - x', expect: ok('constant-sum', 'direct'), why: 'החלטה 42: הצורה האחרונה ברמה העליונה מנצחת' },
+  { code: 'x => (setTimeout("for(;;);"), 12 - x)', expect: { kind: 'unsafe' }, why: 'החלטה 43: setTimeout חסום' },
+  { code: 'x => [...Array(12)].slice(x).length // no reduce here', expect: ok('breakthrough', 'creative'), why: 'החלטה 50: הערות אינן מילות מפתח' },
+  { code: 'x => Math.ceil(35 / x)', expect: ok('constant-product', 'deep'), why: 'החלטה 48: ceil מוחרג כמו floor' },
+
+  // ── 7. בטיחות לפי התנהגות (החלטה 43) ──
+  { code: 'x => (() => 0)["proto" + "type"]', expect: { kind: 'unsafe' }, why: 'החלטה 43: prototype דרך שרשור' },
+  { code: 'x => (Array.prototype.at = () => 0, 12 - x)', expect: { kind: 'unsafe' }, why: 'החלטה 43: שינוי prototype' },
+  { code: 'x => (() => 0)["rotcurtsnoc".split("").reverse().join("")]', expect: { kind: 'unsafe' }, why: 'החלטה 43: מפתח שנבנה מטקסט' },
+  { code: 'x => new Proxy({}, {}) && 12 - x', expect: { kind: 'unsafe' }, why: 'החלטה 43: Proxy חסום' },
+  { code: 'x => (queueMicrotask(() => 0), 12 - x)', expect: { kind: 'unsafe' }, why: 'החלטה 43: queueMicrotask חסום' },
+  { code: 'x => !!1 * (12 - x)', expect: ok('constant-sum', 'direct'), why: 'החלטה 45: !! על ליטרל הוא קבוע' },
+  { code: 'x => 12 - x + 0', expect: ok('constant-sum', 'direct'), why: 'החלטה 47: + 0 היא פעולת זהות' },
+  { code: 'x => (5 % 3, 12 - x)', expect: ok('constant-sum', 'direct'), why: 'החלטה 46: % על קבוע אינו במסלול של x' },
 ];
 
 /** מקרה עם פתרונות קודמים: analyze(code, previous, ...) אחרי שכל previous התקבלו לפי הסדר. */
@@ -173,18 +213,20 @@ export interface BreakerSequenceCase extends SolutionCase {
 
 export const BREAKER_SEQUENCES: readonly BreakerSequenceCase[] = [
   // מנוע: accepted (constant-sum), כי find מסווג לא נכון.
+  // עודכן (היה similar ל-filter): find הוא תנאי מוסווה — החלטה 45.
   {
     previous: ['x => [5, 7].filter(n => n - x)[0]'],
     code: 'x => [5, 7].find(n => n - x)',
-    expect: { kind: 'similar', family: 'complement', level: 'generalizing' },
-    why: 'החלטה 7: filter ו-find על [5, 7] הם אותה טכניקה בתחפושת',
+    expect: { kind: 'disguised', what: 'find' },
+    why: 'החלטה 45: find בוחר לפי תשובה של כן/לא, ולא משנה מה התקבל קודם',
   },
   // מנוע: similar ל-12 - x.
+  // עודכן (היה complement, generalizing): החלטה 45.
   {
     previous: ['12 - x'],
     code: 'x => [5, 7].find(n => n - x)',
-    expect: ok('complement', 'generalizing'),
-    why: 'החלטה 7: ממשפחות שונות, אף שבשתיהן יש חיסור',
+    expect: { kind: 'disguised', what: 'find' },
+    why: 'החלטה 45: find הוא תנאי מוסווה',
   },
   // מנוע: accepted (constant-sum, direct) ועם equivalentTo 0.
   {
@@ -200,11 +242,26 @@ export const BREAKER_SEQUENCES: readonly BreakerSequenceCase[] = [
     expect: ok('breakthrough', 'creative'),
     why: 'החלטה 9: פורץ דרך אף פעם אינו "דומה מדי"; שם המשתנה לא קובע משפחה',
   },
+  // שאלה פתוחה לשעבר (רוויה). equivalentTo נבדק בנפרד ב-cases.breaker.test.ts.
+  {
+    previous: ['x => 6 - Math.sign(x - 6)'],
+    code: 'x => [5, 7].filter(n => n - x)[0]',
+    expect: ok('complement', 'generalizing'),
+    why: 'החלטה 52: פלט רווי (5 כמעט תמיד) אינו שקילות נסתרת',
+  },
+  // "דומה מדי" רק לפי המשפחה הראשית: Math.abs על x עם מיפוי אחריו
+  {
+    previous: ['x => 12 - x'],
+    code: 'x => 12 - Math.abs(x)',
+    expect: ok('math-functions', 'creative'),
+    why: 'החלטה 51: החיסור הוא דבק; המשפחה הראשית היא פונקציות מתמטיות',
+  },
 ];
 
 /**
- * אסור להריץ עם syncExecutor. אלה מתעדים בעיות שמופיעות רק ב-Worker:
- * הוא נשאר חי בין הרצות (runner.ts מחליף אותו רק אחרי timeout).
+ * אסור להריץ עם syncExecutor. אלה מתעדים בעיות שמופיעות רק ב-Worker.
+ * אחרי החלטות 43–44: Worker חדש לכל ניתוח, ו-prototype / setTimeout חסומים סטטית,
+ * כך ששני ה-previous האחרונים נחסמים כ-unsafe ממילא ולא יכולים לזהם.
  */
 export const BREAKER_WORKER_ONLY: readonly BreakerSequenceCase[] = [
   // Worker: broken (timeout) — נכון. syncExecutor: נתקע לנצח, כי ביטוי רגולרי לא עובר דרך tick().
@@ -212,21 +269,21 @@ export const BREAKER_WORKER_ONLY: readonly BreakerSequenceCase[] = [
     previous: [],
     code: 'x => (/^(a+)+$/.test("a".repeat(32) + "b"), 12 - x)',
     expect: { kind: 'broken' },
-    why: 'החלטה 30: backtracking קטסטרופלי — התקרות לא עוצרות אותו "גם בבדיקות"',
+    why: 'החלטה 30: backtracking קטסטרופלי — רק מגבלת הזמן של ה-Worker עוצרת אותו',
   },
-  // מנוע: broken. הפתרון הקודם החליף את Array.prototype.at ב-Worker המשותף.
+  // לפני: broken, כי הפתרון הקודם החליף את Array.prototype.at ב-Worker המשותף.
   {
     previous: ['x => (Array.prototype.at = () => 0, 12 - x)'],
     code: 'x => "1234765".at(x - 1)',
     expect: ok('array-index', 'deep', true),
-    why: 'החלטה 31: פתרון תקין נשפט לפי עצמו, לא לפי זיהום שהשאיר פתרון קודם',
+    why: 'החלטות 31, 44: פתרון תקין נשפט לפי עצמו, לא לפי זיהום שהשאיר פתרון קודם',
   },
-  // מנוע: broken (timeout). 21 טיימרים מהפתרון הקודם תוקעים את ה-Worker אחרי שהוא כבר החזיר תשובה.
+  // לפני: broken (timeout). 21 טיימרים מהפתרון הקודם תקעו את ה-Worker המשותף.
   {
     previous: ['x => (setTimeout(() => /^(a+)+$/.test("a".repeat(32) + "b")), 12 - x)'],
     code: 'x => x ^ 2',
     expect: ok('xor-bits', 'deep'),
-    why: 'החלטות 30, 31: עבודה אסינכרונית שנשארה מפתרון קודם לא אמורה להפיל את הבא',
+    why: 'החלטות 30, 44: עבודה אסינכרונית שנשארה מפתרון קודם לא מפילה את הבא',
   },
 ];
 
@@ -237,97 +294,5 @@ export interface BreakerQuestion {
   readonly question: string;
 }
 
-/** ההחלטות לא מכריעות — צריך /decision לפני שאפשר לקבוע expect. */
-export const BREAKER_QUESTIONS: readonly BreakerQuestion[] = [
-  {
-    code: 'x => { try { ({ 7: {} })[x].y; return 5; } catch { return 7; } }',
-    engineSays: 'accepted, breakthrough',
-    question: 'החלטה 2: האם try/catch שמשמש כענף הוא תנאי מוסווה?',
-  },
-  {
-    code: 'x => [({ 5: 7 })[x]?.valueOf(), 5].find(Number)',
-    engineSays: 'accepted, breakthrough',
-    question: 'החלטה 2: האם ?. (קיצור-דרך) ו-find(Number) (בדיקת truthy) הם תנאי מוסווה כמו ?? ו-||?',
-  },
-  {
-    code: 'x => { let r = 7; for (const _ of Array(x - 5)) r = 5; return r; }',
-    engineSays: 'accepted, constant-sum, direct',
-    question: 'החלטה 29: for-of "בלי תנאי" שרץ 0 או 2 פעמים — האם הוא לולאה עם תנאי?',
-  },
-  {
-    code: 'x => 6 - String(x).localeCompare("6")',
-    engineSays: 'accepted, constant-sum, direct',
-    question: 'החלטה 2: localeCompare היא השוואה שמחזירה מספר (-1/0/1). כמו Math.sign, או תנאי מוסווה? ואם מתקבל — באמת סכום קבוע?',
-  },
-  {
-    code: 'x => ({ true: 7, false: 5 })[!(x - 5)]',
-    engineSays: 'accepted, constant-sum, direct',
-    question: 'החלטות 2, 28: בוליאני כמפתח בטבלה הוא טרנרי בתחפושת, אבל אין בו חשבון. disguised?',
-  },
-  {
-    code: 'x => [7, 5][[5, 7].indexOf(x)]',
-    engineSays: 'accepted, array-index, deep',
-    question: 'החלטה 10: שני מערכים מקבילים (מפתח ← ערך) הם מיפוי או מערך לפי אינדקס?',
-  },
-  {
-    code: 'x => ~~(35 / x)',
-    engineSays: 'accepted, xor-bits, creative (וגם (12 - x) | 0 → xor-bits, deep)',
-    question: 'החלטה 32 מחריגה את Math.floor/trunc/round. האם ~~ ו-| 0 (קיצוץ בביטים) מוחרגים גם הם?',
-  },
-  {
-    code: 'x => 0b1100 - x',
-    engineSays: 'accepted, binary-digit-flip, creative (וגם parseInt("1100", 2) - x)',
-    question: 'החלטות 7, 32: 12 שנכתב בבינארי הוא עדיין סכום קבוע? (המקרה הקיים x ^ 0b10 קבע הפיכה בינארית)',
-  },
-  {
-    code: 'class Calc { static run(x) { return 12 - x; } }\nconst swap = x => Calc.run(x);',
-    engineSays: 'accepted, mapping, direct',
-    question: 'החלטה 10 ("מחלקות — נחשב מיפוי") מול החלטה 7 (טכניקה): מחלקה שעוטפת 12 - x היא מיפוי?',
-  },
-  {
-    code: 'const FIVE = 5, SEVEN = 7;\nx => FIVE + SEVEN - x',
-    engineSays: 'accepted, constant-sum, deep (אבל const [a, b] = [5, 7]; a + b - x → generalizing, וגם s = 5; s += 7 → deep)',
-    question: 'החלטה 27: 5 ו-7 עצמם דרך קבועים בעלי שם, או דרך +=, הם "אותה שרשרת"?',
-  },
-  {
-    previous: ['x => 6 - Math.sign(x - 6)'],
-    code: 'x => [5, 7].filter(n => n - x)[0]',
-    engineSays: 'accepted, complement, equivalentTo 0 (13 מתוך 19: שניהם מחזירים 5 לכל x > 6)',
-    question: 'החלטה 26: האם פלט קבוע ("רוויה") צריך להיחשב שקילות נסתרת?',
-  },
-  {
-    code: 'x => ("5" + "7").split(x).join("")',
-    engineSays: 'accepted, digit-sum, creative',
-    question: 'החלטה 32: "+" שבונה את המחרוזת לפני split הוא "צבירה"? ברוח ההחלטה זו השלמה',
-  },
-  {
-    code: 'x => "" + (12 - x)',
-    engineSays: 'accepted, constant-sum, deep (ואילו String(12 - x) → direct)',
-    question: 'החלטות 24, 27: שרשור מחרוזת עם + נספר כפעולה חשבונית?',
-  },
-  {
-    code: 'x => (12 - x) + "e0"',
-    engineSays: 'broken ("7e0" לא עובר את הביטוי הרגולרי)',
-    question: 'החלטה 31: מה נחשב "מחרוזת מספרית"? "7e0", "+7", "7." נדחים; " 7 " מתקבל',
-  },
-  {
-    code: 'const helper = n => n;\n12 - x',
-    engineSays: 'broken (מריץ את helper)',
-    question: 'החלטה 24: כשיש פונקציית עזר וביטוי בסוף, הביטוי הוא הפתרון או "הפונקציה האחרונה"?',
-  },
-  {
-    code: 'x => (setTimeout("for(;;);"), 12 - x)',
-    engineSays: 'accepted, constant-sum, direct; ב-Worker המחרוזת רצה כקוד אחר כך, בלי שמירה',
-    question: 'החלטה 25: הרשימה סגורה, אבל setTimeout/setInterval עם מחרוזת הם eval. להוסיף לחסימות?',
-  },
-  {
-    code: 'x => [...Array(12)].slice(x).length // no reduce here',
-    engineSays: 'accepted, digit-sum',
-    question: 'החלטה 32: מילות מפתח בהערות ובמחרוזות נספרות?',
-  },
-  {
-    code: 'x => Math.ceil(35 / x)',
-    engineSays: 'accepted, math-functions, creative',
-    question: 'החלטה 32 מחריגה floor/trunc/round אבל לא ceil. בכוונה?',
-  },
-];
+/** שאלות שההחלטות לא מכריעות. כל השאלות הקודמות הוכרעו (החלטות 42–53) ועברו ל-BREAKER_CASES, סעיף 6. */
+export const BREAKER_QUESTIONS: readonly BreakerQuestion[] = [];

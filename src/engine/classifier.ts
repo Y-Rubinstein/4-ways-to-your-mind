@@ -1,36 +1,78 @@
 // הסיווג בשלוש שכבות (החלטה 9): עץ תחביר ← מילות מפתח ← פורץ דרך.
-import type { Program } from './ast';
+// לפני הסיווג העץ מנורמל (החלטה 47), והכלים נספרים רק במסלול של x (החלטה 46).
+import { declaredNames, type Program } from './ast';
 import type { FamilyId, LevelId } from './families';
 import { extractFeatures, type Features } from './features';
-import { classifyByKeywords } from './keywords';
+import { analyzeFlow } from './flow';
+import { keywordFamilies } from './keywords';
 import { detectLevel } from './levels';
+import { normalize } from './normalize';
 
-/** שכבה 1: הסדר מהספציפי לכללי. null אם לא זוהה דבר. */
+/** שכבה 1: כל המשפחות שהכלים שלהן נמצאו, מהספציפי לכללי (החלטה 32). */
+export function structuralFamilies(f: Features): FamilyId[] {
+  const found: FamilyId[] = [];
+  if (f.binaryFlip) found.push('binary-digit-flip');
+  if ((f.digitSplit && f.digitSummation) || (f.modTen && f.divTen)) found.push('digit-sum');
+  if (f.mapping) found.push('mapping');
+  if (f.complement) found.push('complement');
+  if (f.arrayIndex) found.push('array-index');
+  if (f.mathFunction) found.push('math-functions');
+  if (f.bitwiseOps > 0) found.push('xor-bits');
+  if (f.modulo) found.push('modulo');
+  if (f.reciprocal) found.push('constant-product');
+  if (f.additive) found.push('constant-sum');
+  return found;
+}
+
+/** שכבה 1: המשפחה הראשית. null אם לא זוהה דבר. */
 export function classifyByStructure(f: Features): FamilyId | null {
-  if (f.binaryFlip) return 'binary-digit-flip';
-  if ((f.digitSplit && f.digitSummation) || (f.modTen && f.divTen)) return 'digit-sum';
-  if (f.mapping) return 'mapping';
-  if (f.complement) return 'complement';
-  if (f.arrayIndex) return 'array-index';
-  if (f.mathFunction) return 'math-functions';
-  if (f.bitwiseOps > 0) return 'xor-bits';
-  if (f.modulo) return 'modulo';
-  if (f.reciprocal) return 'constant-product';
-  if (f.additive) return 'constant-sum';
-  return null;
+  return structuralFamilies(f)[0] ?? null;
+}
+
+/** כלי שהוא חלק מהטכניקה של המשפחה הראשית, ולכן אינו "כלי שני" (החלטה 51). */
+const SUBSUMED: Partial<Record<FamilyId, readonly FamilyId[]>> = {
+  'digit-sum': ['modulo', 'constant-product'],
+  'binary-digit-flip': ['xor-bits'],
+};
+
+/**
+ * החלטה 51: כלי שני משמעותי במסלול של x. חיבור/חיסור לא נחשב — הוא הדבק של כמעט כל פתרון.
+ */
+export function secondaryOf(families: readonly FamilyId[]): FamilyId | null {
+  const [primary, ...rest] = families;
+  if (!primary) return null;
+  const subsumed = SUBSUMED[primary] ?? [];
+  return rest.find((f) => f !== 'constant-sum' && !subsumed.includes(f)) ?? null;
 }
 
 export interface Classification {
   readonly family: FamilyId;
   readonly level: LevelId;
   readonly layer: 1 | 2 | 3;
+  /** כלי שני משמעותי במסלול של x (החלטה 51) */
+  readonly secondaryFamily: FamilyId | null;
+  /** החלטה 50: כמה משפחות מתחרות בחוזק דומה — הספק לטובת המשתמש, ולכן אין "דומה מדי" */
+  readonly ambiguous: boolean;
 }
 
-export function classify(program: Program, code: string): Classification {
-  const features = extractFeatures(program);
-  const structural = classifyByStructure(features);
-  const keyword = structural ? null : classifyByKeywords(code);
-  const family = structural ?? keyword ?? 'breakthrough';
-  const layer = structural ? 1 : keyword ? 2 : 3;
-  return { family, level: detectLevel(family, features), layer };
+export function classify(program: Program, source: string): Classification {
+  const normalized = normalize(program);
+  const features = extractFeatures(normalized, analyzeFlow(normalized));
+  const structural = structuralFamilies(features);
+  if (structural.length > 0) {
+    const family = structural[0];
+    return {
+      family, level: detectLevel(family, features), layer: 1,
+      secondaryFamily: secondaryOf(structural), ambiguous: false,
+    };
+  }
+  const keywords = keywordFamilies(source, new Set(declaredNames(program)));
+  if (keywords.length > 0) {
+    const family = keywords[0];
+    return {
+      family, level: detectLevel(family, features), layer: 2,
+      secondaryFamily: null, ambiguous: keywords.length > 1,
+    };
+  }
+  return { family: 'breakthrough', level: detectLevel('breakthrough', features), layer: 3, secondaryFamily: null, ambiguous: false };
 }
