@@ -52,7 +52,7 @@ export interface SolutionInsight {
   readonly words: string | null;
   /** described — כל המספרים הגיעו מהטקסט; skeleton — המשתמש השלים מספרים בשלד (החלטה 49). */
   readonly wordsMode: 'described' | 'skeleton' | null;
-  /** פתרון בעבודה משותפת עם AI 🤖 (החלטה 50). */
+  /** פתרון בעבודה משותפת עם AI (החלטה 50). */
   readonly aiDeclared: boolean;
 }
 
@@ -129,7 +129,7 @@ export interface Profile {
   readonly wordsWrongParams: number;
   /** "רעיונות שלא הגיעו לקוד": הסברים שלא הפכו לפתרון (החלטות 47, 48). */
   readonly explanations: readonly { readonly slot: number; readonly text: string }[];
-  /** משפחות ליבה שלא הופיעו אצל המשתמש — לגלריה. */
+  /** משפחות ליבה שלא הופיעו אצל המשתמש (גם לא כמשפחה משנית). */
   readonly unusedFamilies: readonly FamilyId[];
 }
 
@@ -296,7 +296,7 @@ export function buildProfile(result: ChallengeResult): Profile {
   const badges: BadgeId[] = [];
   if (solutions.some((s) => s.group === 'break')) badges.push('breakthrough');
   if (disguised > 0) badges.push('brave');
-  // 🤖 "עבודה עם AI" — רק למי שבחר "כן, השתמשתי ב-AI" (החלטה 50).
+  // "עבודה עם AI": רק למי שבחר "כן, השתמשתי ב-AI" (החלטה 50).
   if (aiDeclaredAttempts > 0) badges.push('ai');
   if (coded.length >= 2 && hints === 0 && own.length === solutions.length) badges.push('independent');
   if (solutions.some((s) => s.failuresBefore >= PERSISTENT_FAILURES)) badges.push('persistent');

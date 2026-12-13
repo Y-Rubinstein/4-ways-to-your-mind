@@ -1,83 +1,71 @@
 // טקסטי הפרופיל: ארכיטיפים, תגים ותבניות לתיאור המסלול (החלטות 3, 12, 34, 42, 50).
-// הטון: חם, מכבד ומשועשע. לא שיפוטי. פעלים בעבר בגוף שני, שנכתבים אותו דבר לזכר ולנקבה.
+// הטון: חם, ענייני ומשועשע, בלי אימוג'י (החלטות 72, 73). פעלים בעבר בגוף שני,
+// שנכתבים אותו דבר לזכר ולנקבה (החלטה 45).
 import { getFamily, getLevel, type GroupId } from '../engine/families';
 import { ideaOf } from './ideas';
 import type { ArchetypeId, BadgeId, PaceKind, Profile, TransitionStyle } from './profile';
 
 export interface Archetype {
-  readonly emoji: string;
   readonly name: string;
   readonly tagline: string;
 }
 
 export const ARCHETYPES: Readonly<Record<ArchetypeId, Archetype>> = {
   mathematician: {
-    emoji: '🔢',
     name: 'המתמטיקאי',
-    tagline: 'כשביקשו ממך להחליף בין 5 ל-7, היד הלכה קודם למחשבון. בשבילך, כל בעיה היא משוואה שמחכה לפתרון.',
+    tagline: 'ביקשו ממך להחליף בין 5 ל-7, והיד הלכה קודם למחשבון. בשבילך זו משוואה, לא חידה.',
   },
   logician: {
-    emoji: '⚡',
     name: 'הלוגיקן',
-    tagline: 'ראית 5 ו-7 ומיד שמעת בראש אפסים ואחדים. החשיבה שלך יורדת ישר לרמת הביט.',
+    tagline: 'ראית 5 ו-7 ומיד שמעת בראש אפסים ואחדים. ירדת ישר לרמת הביט.',
   },
   architect: {
-    emoji: '🗂️',
     name: 'האדריכל',
-    tagline: 'לפני שמחשבים, מסדרים. בנית מבנה שבו התשובה פשוט מחכה במקום שלה.',
+    tagline: 'לפני שמחשבים, מסדרים. בנית מבנה שבו התשובה כבר מחכה במקום שלה.',
   },
   pathfinder: {
-    emoji: '✨',
     name: 'פורץ הדרך',
-    tagline: 'הצעד הראשון שלך היה במקום שאף אחד מאיתנו לא סימן על המפה.',
+    tagline: 'הצעד הראשון שלך היה במקום שאנחנו לא סימנו על המפה.',
   },
   explorer: {
-    emoji: '🧭',
     name: 'הסייר',
-    tagline: 'הפעם הדרך עוד לא נמצאה, אבל כל ניסיון הוא סימון על המפה. האתגר מחכה לך כשתרצה לחזור.',
+    tagline: 'הפעם הדרך עוד לא נמצאה, אבל כל ניסיון הוא סימון על המפה. האתגר יחכה כאן גם בפעם הבאה.',
   },
   conductor: {
-    emoji: '🎼',
     name: 'המנצח',
     tagline:
-      'לא ניגנת כל תו בעצמך — ניצחת על התזמורת. ידעת לבקש, לבחור ולהרכיב את מה שהכלים הציעו, ולהגיד את זה בגלוי. גם זו דרך לחשוב.',
+      'לא ניגנת כל תו בעצמך, ניצחת על התזמורת. ידעת לבקש, לבחור ולהרכיב את מה שהכלים הציעו, ואמרת את זה בגלוי. גם זו דרך לחשוב.',
   },
 };
 
 export interface BadgeText {
-  readonly emoji: string;
+  /** הטקסט על החותמת: קצר, באותיות mono. */
   readonly name: string;
   readonly detail: string;
 }
 
 export const BADGES: Readonly<Record<BadgeId, BadgeText>> = {
   breakthrough: {
-    emoji: '✨',
     name: 'פורץ דרך',
-    detail: 'מצאת דרך שהמערכת שלנו לא מכירה. וואו, לא חשבנו על זה!',
+    detail: 'מצאת דרך שהמערכת שלנו לא מכירה. את זו נצטרך להוסיף לטבלה.',
   },
   brave: {
-    emoji: '🦁',
     name: 'אומץ ותעוזה',
-    detail: 'ניסית להבריח תנאי בתחפושת. זה לא עבר, אבל מגיע לך כבוד על התעוזה.',
+    detail: 'ניסית להבריח תנאי בתחפושת. זה לא עבר, אבל על התעוזה מגיע לך כבוד.',
   },
   ai: {
-    emoji: '🤖',
     name: 'עבודה עם AI',
     detail: 'בחרת לעבוד יחד עם AI, ואמרת את זה בגלוי. הדרכים האלה נספרות ברוחב, ולא ברמה ובעצמאות.',
   },
   independent: {
-    emoji: '🧭',
     name: 'עצמאי לגמרי',
     detail: 'אף רמז לא נחשף. כל מה שכתוב כאן הגיע ממך.',
   },
   persistent: {
-    emoji: '🧗',
     name: 'לא מוותר',
     detail: 'באחת המשבצות נפסלת שלוש פעמים ויותר, ובכל זאת הגעת לפתרון.',
   },
   transfer: {
-    emoji: '🔁',
     name: 'רעיון אחד, הרבה כלים',
     detail: 'הלבשת את אותו רעיון על כלים שונים. זה בדיוק מה שהכללה עושה.',
   },
@@ -115,8 +103,9 @@ export const PROFILE_TEXTS = {
   ideasAria: (tools: number, ideas: number) => `${tools} כלים שונים, ${ideas} רעיונות שונים`,
   levelPath: 'מסלול הרמות',
   unsolved: 'לא נפתרה',
-  byWords: '✍️ פתרון במילים',
-  byAi: '🤖 עבודה עם AI',
+  noData: 'עוד אין נתונים',
+  byWords: 'פתרון במילים',
+  byAi: 'עבודה עם AI',
   wordsNote: 'פתרון במילים נספר ברוחב, אבל לא ברמה ובעצמאות.',
   aiNote: 'דרך בעבודה עם AI נספרת ברוחב, אבל לא ברמה ובעצמאות.',
   explanationsTitle: 'רעיונות שלא הגיעו לקוד',
@@ -137,11 +126,19 @@ export const PROFILE_TEXTS = {
   badgesTitle: 'תגים',
   solutionsTitle: 'הדרכים שלך',
   noSolutions: 'עוד אין כאן פתרונות. הם יחכו לך בפעם הבאה.',
-  galleryTitle: 'הדרכים שלא חשבת עליהן',
-  gallerySub: 'עוד רעיונות שאפשר היה להחליף בהם בין 5 ל-7. לחצו על דוגמה כדי לראות למה היא עובדת.',
-  galleryEmpty: 'עברת בכל המשפחות שאנחנו מכירים. אין לנו מה להוסיף!',
+  // כרטיסי פרס (החלטה 69)
+  prizesTitle: 'כרטיסי פרס',
+  prizesSub: 'כל דרך שמצאת שווה מפתח, וכל מפתח פותח כרטיס אחד. מאחורי כל כרטיס מחכה דרך שלא הלכת בה.',
+  prizesSubNone: 'גם בלי פתרון יש לך מפתח אחד, כדי לא לצאת בידיים ריקות.',
+  prizesEmpty: 'מצאת את כל הדוגמאות שלנו. אין לנו מה להוסיף.',
+  keysLeft: (n: number) => (n === 0 ? 'נגמרו המפתחות' : n === 1 ? 'נשאר מפתח אחד' : `נשארו ${n} מפתחות`),
+  prizeOpen: 'לפתוח',
+  prizeOpenAria: (hint: string) => `כרטיס סגור: ${hint}. לפתוח במפתח`,
+  prizeLockedAria: (hint: string) => `כרטיס סגור: ${hint}. נגמרו המפתחות`,
+  prizeOpened: (name: string) => `נפתח כרטיס: ${name}`,
+  prizesMore: 'רוצה עוד? מצאו עוד דרך בפעם הבאה.',
   way: (n: number) => `דרך ${n}`,
-  equivalentTo: (n: number) => `🎁 שקול לדרך ${n}`,
+  equivalentTo: (n: number) => `שקול לדרך ${n}`,
   stringNote: 'מחרוזת',
   secondary: (family: string) => `גם: ${family}`,
   restart: 'שוב מההתחלה',
@@ -163,7 +160,7 @@ function pathSentence(p: Profile): string | null {
   const head = `התחלת ב${GROUP_WORLD[first]}${via} ${end}`;
   switch (p.transitions.style) {
     case 'jumper':
-      return `${head}. קפצת בין עולמות בקלילות, כמו מי שפותח כל דלת במסדרון.`;
+      return `${head}. קפצת בין עולמות בלי להתעכב.`;
     case 'digger':
       return `${head}, אבל רק אחרי שחפרת עמוק בכל כיוון.`;
     default:
@@ -178,7 +175,7 @@ function transferSentence(p: Profile): string | null {
   if (!t) return null;
   const idea = ideaOf(t.families[0]);
   const tools = t.families.map((f) => getFamily(f).name).join(', ');
-  return `לקחת רעיון אחד, ${idea.phrase}, והלבשת אותו על ${COUNT_WORDS[t.families.length]} כלים שונים (${tools}). זו הכללה במיטבה.`;
+  return `לקחת רעיון אחד, ${idea.phrase}, והלבשת אותו על ${COUNT_WORDS[t.families.length]} כלים שונים (${tools}). ככה נראית הכללה.`;
 }
 
 function wordsSentence(p: Profile): string | null {
@@ -197,7 +194,7 @@ function wordsSentence(p: Profile): string | null {
   return parts.length > 0 ? parts.join(' ') : null;
 }
 
-/** החלטה 50: בשקיפות ובכבוד — עבודה עם AI היא סגנון, לא רמאות. */
+/** החלטה 50: בשקיפות ובכבוד. עבודה עם AI היא סגנון, לא רמאות. */
 function aiSentence(p: Profile): string | null {
   const n = p.ai.solutions;
   if (n === 0) return null;
@@ -205,7 +202,7 @@ function aiSentence(p: Profile): string | null {
   const how = n === total
     ? (n === 1 ? 'הדרך שלך הגיעה' : `כל ${n} הדרכים שלך הגיעו`)
     : n === 1 ? `אחת מ-${total} הדרכים הגיעה` : `${n} מ-${total} הדרכים הגיעו`;
-  return `${how} בעבודה משותפת עם AI — וזה סגנון בפני עצמו. לכן ${n === 1 ? 'היא נספרת' : 'הן נספרות'} ברוחב, ולא ברמה ובעצמאות.`;
+  return `${how} בעבודה משותפת עם AI, וזה סגנון בפני עצמו. לכן ${n === 1 ? 'היא נספרת' : 'הן נספרות'} ברוחב, ולא ברמה ובעצמאות.`;
 }
 
 function levelSentence(p: Profile): string | null {
@@ -213,9 +210,9 @@ function levelSentence(p: Profile): string | null {
   if (solved.length === 0 || !p.peakLevel) return null;
   const peak = getLevel(p.peakLevel);
   const start = getLevel(solved[0]);
-  if (solved.length === 1) return `הפתרון שלך ברמה ${peak.emoji} ${peak.name}.`;
-  if (peak.rank > start.rank) return `פתחת ברמה ${start.emoji} ${start.name}, והגעת עד ${peak.emoji} ${peak.name}.`;
-  return `שמרת על רמה ${peak.emoji} ${peak.name} כבר מהפתרון הראשון.`;
+  if (solved.length === 1) return `הפתרון שלך ברמה ${peak.name}.`;
+  if (peak.rank > start.rank) return `פתחת ברמה ${start.name}, והגעת עד ${peak.name}.`;
+  return `שמרת על רמה ${peak.name} כבר מהפתרון הראשון.`;
 }
 
 function independenceSentence(p: Profile): string | null {

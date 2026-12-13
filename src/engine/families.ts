@@ -12,13 +12,14 @@ export type LevelId = 'direct' | 'deep' | 'creative' | 'generalizing';
 export interface Group {
   readonly id: GroupId;
   readonly name: string;
-  readonly emoji: string;
+  /** סימן טיפוגרפי לקבוצה (לא אימוג'י), שמוצג בתוך ריבוע בצבע הקבוצה (החלטה 72). */
+  readonly glyph: string;
   readonly isCore: boolean;
 }
+/** הרמה מוצגת במד הרמה (LevelMeter), ולכן אין לה סימן משלה (החלטה 72). */
 export interface Level {
   readonly id: LevelId;
   readonly name: string;
-  readonly emoji: string;
   readonly rank: number;
 }
 export interface Family {
@@ -41,17 +42,17 @@ function deepFreeze<T>(value: T): T {
 }
 
 export const GROUPS: readonly Group[] = deepFreeze([
-  { id: 'math', name: 'מתמטי', emoji: '🔢', isCore: true },
-  { id: 'bool', name: 'בוליאני', emoji: '⚡', isCore: true },
-  { id: 'struct', name: 'מבני נתונים', emoji: '🗂️', isCore: true },
-  { id: 'break', name: 'פורץ דרך', emoji: '✨', isCore: false },
+  { id: 'math', name: 'מתמטי', glyph: '∑', isCore: true },
+  { id: 'bool', name: 'בוליאני', glyph: '⊕', isCore: true },
+  { id: 'struct', name: 'מבני נתונים', glyph: '[ ]', isCore: true },
+  { id: 'break', name: 'פורץ דרך', glyph: '✱', isCore: false },
 ]);
 
 export const LEVELS: readonly Level[] = deepFreeze([
-  { id: 'direct', name: 'ישירה', emoji: '🟢', rank: 0 },
-  { id: 'deep', name: 'עמוקה', emoji: '🔵', rank: 1 },
-  { id: 'creative', name: 'יצירתית', emoji: '🟣', rank: 2 },
-  { id: 'generalizing', name: 'מכלילה', emoji: '🟡', rank: 3 },
+  { id: 'direct', name: 'ישירה', rank: 0 },
+  { id: 'deep', name: 'עמוקה', rank: 1 },
+  { id: 'creative', name: 'יצירתית', rank: 2 },
+  { id: 'generalizing', name: 'מכלילה', rank: 3 },
 ]);
 
 function family(
@@ -82,7 +83,7 @@ export const FAMILIES: readonly Family[] = deepFreeze([
     creative: '(~x & 7) | 5',
     generalizing: 'x ^ 5 ^ 7',
   }),
-  family('binary-digit-flip', 'bool', 'הפיכת ספרה בינארית', { creative: '101 ↔ 111' }),
+  family('binary-digit-flip', 'bool', 'הפיכת ספרה בינארית', { creative: '101 ⇄ 111' }),
   family('mapping', 'struct', 'מיפוי', { direct: '{5:7, 7:5}[x]' }),
   family('array-index', 'struct', 'מערך לפי אינדקס', { deep: '"1234765"[x - 1]' }),
   family('complement', 'struct', 'השלמה', {

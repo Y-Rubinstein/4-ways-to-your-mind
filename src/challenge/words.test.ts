@@ -7,7 +7,7 @@ import {
 } from './state';
 import { buildCode, extractParams, isComplete, skeletonParts, templateFor } from './templates';
 import { UI_TEXTS } from './texts';
-import { MAX_WORD_SLOTS, extractNumbers, matchWords, normalizeWord, tokenize, variants } from './words';
+import { extractNumbers, matchWords, normalizeWord, tokenize, variants } from './words';
 
 describe('החלטה 47: נרמול', () => {
   test('אותיות סופיות, ניקוד ופיסוק', () => {
@@ -137,12 +137,13 @@ describe('החלטות 48, 49: ניסיון במילים בהיסטוריה', ()
     expect(s.history[0]).toMatchObject({ viaWords: false, words: null, wordsOutcome: null, wordsParams: null });
   });
 
-  test(`עד ${MAX_WORD_SLOTS} משבצות במילים`, async () => {
+  test('החלטה 71: אין הגבלה על משבצות במילים — גם השלישית והרביעית נרשמות', async () => {
     let s = await wordsAttempt(createChallenge('n', 0), 0, 'x => 12 - x', 1000);
     s = await wordsAttempt(s, 1, 'x => x ^ 2', 2000);
-    expect(wordSlotsUsed(s)).toBe(2);
-    const after = await wordsAttempt(s, 2, 'x => ({5: 7, 7: 5})[x]', 3000);
-    expect(after).toBe(s);
+    s = await wordsAttempt(s, 2, 'x => ({5: 7, 7: 5})[x]', 3000);
+    s = await wordsAttempt(s, 3, 'x => (x + 2) % 4 + 4', 4000);
+    expect(wordSlotsUsed(s)).toBe(4);
+    expect(s.accepted.every((a) => a.viaWords)).toBe(true);
   });
 
   test('הסבר שנשמר — במשבצת הפעילה, עם זמן ורמזים; ריק לא נשמר', () => {

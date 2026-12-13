@@ -6,7 +6,6 @@ import type { Fingerprint } from '../engine/fingerprint';
 import { nextHint, type HintId } from './hints';
 import type { Declaration } from './integrity';
 import { UI_TEXTS } from './texts';
-import { MAX_WORD_SLOTS } from './words';
 
 export const SLOT_COUNT = 4;
 
@@ -84,7 +83,7 @@ export interface AcceptedSolution {
   readonly viaWords: boolean;
   readonly words: string | null;
   readonly wordsParams: WordsParams | null;
-  /** פתרון בעבודה משותפת עם AI 🤖 (החלטה 50): נספר ברוחב, לא ברמה ולא בעצמאות. */
+  /** פתרון בעבודה משותפת עם AI (החלטה 50): נספר ברוחב, לא ברמה ולא בעצמאות. */
   readonly aiDeclared: boolean;
 }
 
@@ -149,6 +148,25 @@ export interface ChallengeResult {
   readonly explanations: readonly Explanation[];
   /** ההצעות למי שנתקע שהוצגו (החלטה 51). */
   readonly nudges: readonly Nudge[];
+  /**
+   * כרטיסי הפרס שהמשתמש פתח במסך הפרופיל, לפי הסדר (החלטות 34, 69).
+   * ריק כשהאתגר מסתיים, ומתמלא במסך הפרופיל.
+   */
+  readonly prizeChoices: readonly PrizeChoice[];
+}
+
+/** כרטיס פרס שנפתח: איזה (משפחה ורמה), באיזה סדר, וכמה זמן אחרי שהפרופיל נפתח (החלטה 69). */
+export interface PrizeChoice {
+  readonly familyId: FamilyId;
+  readonly level: LevelId;
+  /** 1, 2, 3... */
+  readonly order: number;
+  readonly msFromProfileOpen: number;
+}
+
+/** מחזיר תוצאה עם רשימת בחירות חדשה. */
+export function withPrizeChoices(result: ChallengeResult, prizeChoices: readonly PrizeChoice[]): ChallengeResult {
+  return { ...result, prizeChoices };
 }
 
 export function createChallenge(nickname: string, now: number): ChallengeState {
@@ -212,7 +230,7 @@ export interface AttemptInput {
   readonly hintsBefore?: readonly HintId[];
 }
 
-/** כמה משבצות כבר מולאו במילים (החלטה 48: עד MAX_WORD_SLOTS). */
+/** כמה משבצות כבר מולאו במילים. אין הגבלה (החלטה 71). */
 export function wordSlotsUsed(state: ChallengeState): number {
   return state.accepted.filter((a) => a.viaWords).length;
 }
@@ -222,7 +240,6 @@ export function recordAttempt(state: ChallengeState, input: AttemptInput, now: n
   const slot = state.slots[input.slot];
   if (!slot || slot.status !== 'active') return state;
   const viaWords = input.viaWords === true;
-  if (viaWords && wordSlotsUsed(state) >= MAX_WORD_SLOTS) return state;
 
   const msFromSlotStart = now - (slot.openedAt ?? now);
   const hintsBefore = input.hintsBefore ?? slot.hints;
@@ -368,5 +385,6 @@ export function finishChallenge(state: ChallengeState, now: number): ChallengeRe
     hintsBySlot: state.slots.map((s) => s.hints),
     explanations: state.explanations,
     nudges: state.nudges,
+    prizeChoices: [],
   };
 }

@@ -10,7 +10,7 @@ import { Challenge } from './components/Challenge';
 import { EnvProvider, defaultEnv, type ChallengeEnv } from './components/env';
 import { ProfileScreen } from './components/ProfileScreen';
 import { Welcome } from './components/Welcome';
-import { saveResult } from './community/client';
+import { saveResult, updatePrizeChoices } from './community/client';
 
 type Screen = { name: 'welcome' } | { name: 'challenge' } | { name: 'result'; result: ChallengeResult };
 
@@ -33,6 +33,7 @@ function Flow() {
     return (
       <ProfileScreen
         result={screen.result}
+        onPrizeChoices={(choices) => void updatePrizeChoices(choices)} // update לפי id של השורה שנשמרה
         onRestart={() => {
           setNickname(generateNickname());
           setScreen({ name: 'welcome' });

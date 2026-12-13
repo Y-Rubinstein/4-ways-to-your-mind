@@ -6,7 +6,6 @@ import {
 } from '../challenge/state';
 import { buildProfile } from './profile';
 import { describeProfile } from './texts';
-import { galleryItems } from './gallery';
 
 async function attempt(state: ChallengeState, slot: number, code: string, now: number) {
   const verdict: Verdict = await analyze(code, previousForEngine(state), syncExecutor);
@@ -45,15 +44,12 @@ describe('החלטות 12, 13: משתמש ישיר ומהיר', () => {
     expect(p.badges).toEqual(['independent', 'transfer']);
   });
 
-  test('הגלריה: רק משפחות שלא השתמש בהן, בלי פורץ דרך', async () => {
+  test('משפחות שלא השתמש בהן, בלי פורץ דרך', async () => {
     const p = await run();
     expect(p.unusedFamilies).not.toContain('constant-sum');
     expect(p.unusedFamilies).not.toContain('mapping');
     expect(p.unusedFamilies).not.toContain('breakthrough');
     expect(p.unusedFamilies).toContain('complement');
-    const items = galleryItems(p.unusedFamilies);
-    expect(items.find((i) => i.family === 'complement')?.example).toBe('"57".replace(x, "")');
-    expect(items.every((i) => i.idea && i.explain)).toBe(true);
   });
 
   test('התיאור בנוי מהמסלול', async () => {
@@ -138,7 +134,7 @@ describe('החלטות 34, 36: משתמש עם רמזים', () => {
 });
 
 describe('החלטות 9, 12: פורץ דרך', () => {
-  test('רק פורץ דרך — ארכיטיפ "פורץ הדרך", רוחב 0, תג ✨', async () => {
+  test('רק פורץ דרך — ארכיטיפ "פורץ הדרך", רוחב 0, תג "פורץ דרך"', async () => {
     let s = createChallenge('n', 0);
     s = await attempt(s, 0, 'x => "-----7-5".indexOf(x)', 30 * SEC);
     const p = buildProfile(finishChallenge(s, 40 * SEC));
@@ -167,7 +163,7 @@ async function declared(state: ChallengeState, slot: number, code: string, now: 
 }
 
 describe('החלטה 50: שלוש התשובות לשאלת ההדבקה — וההשפעה על הפרופיל', () => {
-  test('"אני רוצה להחליף פתרון" — בלי קנס: לא פסילה, לא מאבק, בלי תג 🤖', async () => {
+  test('"אני רוצה להחליף פתרון" — בלי קנס: לא פסילה, לא מאבק, בלי תג "עבודה עם AI"', async () => {
     let s = createChallenge('n', 0);
     s = recordAttempt(s, { slot: 0, code: 'const swap = (x) => 12 - x;', verdict: withdrawnVerdict(), paste: true, inhumanSpeed: false }, 5 * SEC);
     s = await attempt(s, 0, 'x => 12 - x', 20 * SEC);
@@ -177,7 +173,7 @@ describe('החלטה 50: שלוש התשובות לשאלת ההדבקה — ו�
     expect(p.solutions[0]).toMatchObject({ failuresBefore: 0, pace: 'quick', aiDeclared: false });
   });
 
-  test('"לא, כתבתי בעצמי" — נספר כרגיל, בלי תג 🤖 ובלי הורדה', async () => {
+  test('"לא, כתבתי בעצמי" — נספר כרגיל, בלי תג "עבודה עם AI" ובלי הורדה', async () => {
     let s = createChallenge('n', 0);
     s = await declared(s, 0, '(x) => { return 12 - x; }', 20 * SEC, 'self');
     s = await attempt(s, 1, 'x => x ^ 2', 40 * SEC);
@@ -191,7 +187,7 @@ describe('החלטה 50: שלוש התשובות לשאלת ההדבקה — ו�
     expect(p.archetype).toBe('mathematician');
   });
 
-  test('"כן, השתמשתי ב-AI" — נספר ברוחב, לא ברמה, במסלול ובעצמאות; תג 🤖 "עבודה עם AI"', async () => {
+  test('"כן, השתמשתי ב-AI" — נספר ברוחב, לא ברמה, במסלול ובעצמאות; תג "עבודה עם AI"', async () => {
     let s = createChallenge('n', 0);
     s = await declared(s, 0, 'x => (~x & 7) | 5', 20 * SEC, 'ai'); // יצירתי — לא אמור להעלות רמה
     s = await attempt(s, 1, 'x => 12 - x', 40 * SEC);
@@ -208,11 +204,11 @@ describe('החלטה 50: שלוש התשובות לשאלת ההדבקה — ו�
     expect(p.ai).toMatchObject({ solutions: 2, declaredAttempts: 2 });
     expect(p.solutions[0]).toMatchObject({ aiDeclared: true });
     const text = describeProfile(p).join(' ');
-    expect(text).toContain('2 מ-3 הדרכים הגיעו בעבודה משותפת עם AI — וזה סגנון בפני עצמו');
+    expect(text).toContain('2 מ-3 הדרכים הגיעו בעבודה משותפת עם AI, וזה סגנון בפני עצמו');
     expect(text).toContain('הפתרון שלך ברמה');
   });
 
-  test('כל הפתרונות 🤖 — "המנצח"', async () => {
+  test('כל הפתרונות בעבודה עם AI — "המנצח"', async () => {
     let s = createChallenge('n', 0);
     s = await declared(s, 0, 'x => 12 - x', 20 * SEC, 'ai');
     s = await declared(s, 1, 'x => x ^ 2', 40 * SEC, 'ai');
@@ -229,7 +225,7 @@ describe('החלטה 50: שלוש התשובות לשאלת ההדבקה — ו�
 });
 
 describe('החלטה 3: תנאי מוסווה', () => {
-  test('תנאי מוסווה — תג 🦁 ונספר בפסילות', async () => {
+  test('תנאי מוסווה — תג "אומץ ותעוזה" ונספר בפסילות', async () => {
     let s = createChallenge('n', 0);
     s = await attempt(s, 0, 'x => x - 5 ? 5 : 7', 10 * SEC);
     const p = buildProfile(finishChallenge(s, 20 * SEC));

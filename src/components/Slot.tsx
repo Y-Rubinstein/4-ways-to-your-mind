@@ -5,7 +5,7 @@ import { describeVerdict } from '../challenge/feedback';
 import { HINTS_PER_SLOT, hintText } from '../challenge/hints';
 import type { AcceptedSolution, AttemptVerdict, SlotState } from '../challenge/state';
 import { UI_TEXTS } from '../challenge/texts';
-import { MAX_WORD_SLOTS, MIN_WORDS, matchWords, tokenize } from '../challenge/words';
+import { MIN_WORDS, matchWords, tokenize } from '../challenge/words';
 import {
   buildCode, extractParams, isComplete, skeletonParts, templateFor, type ParamValues, type Template,
 } from '../challenge/templates';
@@ -67,10 +67,7 @@ export interface WordsSubmission {
 
 interface WordsProps {
   readonly index: number;
-  readonly wordsLeft: number;
   readonly busy: boolean;
-  /** האם הניסיון האחרון הסתיים בשגיאת תחביר או ב"לא עובד". */
-  readonly offered: boolean;
   /** ההודעה ("ההסבר נשמר") מוכרזת באזור ה-status הקבוע. */
   readonly onSave: (text: string, message: string) => void;
   readonly onAccept: (submission: WordsSubmission) => void;
@@ -154,11 +151,22 @@ function WordsOptionView({
   );
 }
 
-/** "לא מסתדר לי עם התחביר — אסביר במילים" (החלטות 47–49). */
-function ExplainInWords({ index, wordsLeft, busy, offered, onSave, onAccept }: WordsProps) {
+/** "אסביר במילים" (החלטות 47–49): זמין בכל משבצת פעילה, מהרגע הראשון ובלי הגבלה (החלטה 71). */
+function ExplainInWords({ index, busy, onSave, onAccept }: WordsProps) {
   const [phase, setPhase] = useState<WordsPhase>({ name: 'closed' });
   const [text, setText] = useState('');
   const fieldId = `words-${index}`;
+  const openButton = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  /** הכפתור שנלחץ נעלם במעבר בין השלבים, ולכן הפוקוס עובר ביד: לשדה, וחזרה לכפתור. */
+  const focusBack = useRef(false);
+  useEffect(() => {
+    if (phase.name === 'writing' && !phase.error) field.current?.focus();
+    if ((phase.name === 'closed' || phase.name === 'saved') && focusBack.current) {
+      focusBack.current = false;
+      openButton.current?.focus();
+    }
+  }, [phase]);
 
   if (phase.name === 'closed' || phase.name === 'saved') {
     return (
@@ -168,32 +176,28 @@ function ExplainInWords({ index, wordsLeft, busy, offered, onSave, onAccept }: W
             {phase.message}
           </p>
         )}
-        {offered && (
-          <div className="words">
-            <button
-              type="button"
-              className="btn-hint"
-              disabled={wordsLeft === 0}
-              aria-describedby={wordsLeft === 0 ? `${fieldId}-limit` : undefined}
-              onClick={() => {
-                setText('');
-                setPhase({ name: 'writing', error: false });
-              }}
-            >
-              ✍️ {UI_TEXTS.explainOpen}
-            </button>
-            {wordsLeft === 0 && (
-              <p id={`${fieldId}-limit`} className="hint-left">
-                {UI_TEXTS.explainLimit(MAX_WORD_SLOTS)}
-              </p>
-            )}
-          </div>
-        )}
+        <div className="words">
+          <button
+            ref={openButton}
+            type="button"
+            className="btn-hint btn-words"
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (busy) return;
+              setText('');
+              setPhase({ name: 'writing', error: false });
+            }}
+          >
+            <span className="pen-mark" aria-hidden="true" />
+            {UI_TEXTS.explainOpen}
+          </button>
+        </div>
       </>
     );
   }
 
   const save = (message: string = UI_TEXTS.explainSaved) => {
+    focusBack.current = true;
     onSave(text, message);
     setPhase({ name: 'saved', message });
   };
@@ -227,6 +231,7 @@ function ExplainInWords({ index, wordsLeft, busy, offered, onSave, onAccept }: W
       className="words"
       onSubmit={(e) => {
         e.preventDefault();
+        if (busy) return;
         if (tokenize(text).length < MIN_WORDS) {
           setPhase({ name: 'writing', error: true });
           return;
@@ -248,6 +253,7 @@ function ExplainInWords({ index, wordsLeft, busy, offered, onSave, onAccept }: W
         {UI_TEXTS.explainLabel(index + 1)}
       </label>
       <textarea
+        ref={field}
         id={fieldId}
         className="words-field"
         rows={3}
@@ -263,10 +269,17 @@ function ExplainInWords({ index, wordsLeft, busy, offered, onSave, onAccept }: W
         </p>
       )}
       <div className="slot-actions">
-        <button type="submit" className="btn-check" disabled={text.trim() === ''}>
+        <button type="submit" className="btn-check" disabled={text.trim() === ''} aria-disabled={busy || undefined}>
           {UI_TEXTS.explainSubmit}
         </button>
-        <button type="button" className="btn-hint" onClick={() => setPhase({ name: 'closed' })}>
+        <button
+          type="button"
+          className="btn-hint"
+          onClick={() => {
+            focusBack.current = true;
+            setPhase({ name: 'closed' });
+          }}
+        >
           {UI_TEXTS.explainCancel}
         </button>
       </div>
@@ -276,7 +289,7 @@ function ExplainInWords({ index, wordsLeft, busy, offered, onSave, onAccept }: W
 
 export type AiChoice = 'ai' | 'self' | 'withdraw';
 
-/** "הקוד הגיע בבת אחת 👀 איך הוא נוצר?" — שלוש אפשרויות, בלי פסילה (החלטה 50). */
+/** "הקוד הגיע בבת אחת. איך הוא נוצר?": שלוש אפשרויות, בלי פסילה (החלטה 50). */
 function AiQuestion({ index, onChoice }: { index: number; onChoice: (choice: AiChoice) => void }) {
   const first = useRef<HTMLButtonElement>(null);
   const titleId = `ai-question-${index}`;
@@ -289,7 +302,7 @@ function AiQuestion({ index, onChoice }: { index: number; onChoice: (choice: AiC
       </p>
       <div className="ai-choices">
         <button ref={first} type="button" className="btn-hint" onClick={() => onChoice('ai')}>
-          {UI_TEXTS.aiChoiceAi} <span aria-hidden="true">🤖</span>
+          {UI_TEXTS.aiChoiceAi}
         </button>
         <button type="button" className="btn-hint" onClick={() => onChoice('self')}>
           {UI_TEXTS.aiChoiceSelf}
@@ -328,7 +341,6 @@ interface SlotProps {
   readonly focusToken: number;
   /** משפחות הפתרונות שלפני המשבצת — להערת "אותו רעיון, כלי אחר". */
   readonly previousFamilies: readonly FamilyId[];
-  readonly wordsLeft: number;
   readonly onEdit: (next: string, changes: readonly EditChange[]) => void;
   readonly onCheck: () => void;
   readonly onChoice: (choice: AiChoice) => void;
@@ -446,9 +458,7 @@ export function Slot(props: SlotProps) {
       <ReportButton code={draft} verdict={last} />
       <ExplainInWords
         index={index}
-        wordsLeft={props.wordsLeft}
         busy={busy}
-        offered={(last !== null && (last.kind === 'syntax' || last.kind === 'broken')) || slot.nudge !== 'none'}
         onSave={props.onSaveExplanation}
         onAccept={props.onAcceptWords}
       />

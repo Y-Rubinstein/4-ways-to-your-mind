@@ -2,8 +2,7 @@
 // בלי AI (החלטה 9). המועמד מוצג כ"לזה התכוונת?", ורק אישור של המשתמש ממלא משבצת.
 import { FAMILIES, type FamilyId } from '../engine/families';
 
-/** עד כמה משבצות אפשר למלא במילים בכל האתגר. */
-export const MAX_WORD_SLOTS = 2;
+// אין הגבלה על מספר המשבצות במילים (החלטה 71, מחליפה את המגבלה של החלטה 48).
 /** מינימום מילים בהסבר כדי לחפש מועמדים. */
 export const MIN_WORDS = 3;
 export const MAX_CANDIDATES = 2;

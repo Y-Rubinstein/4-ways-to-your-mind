@@ -48,7 +48,7 @@ export const CASES: readonly SolutionCase[] = [
   {
     code: 'parseInt("1" + (1 - x.toString(2)[1]) + "1", 2)',
     expect: ok('binary-digit-flip', 'creative'),
-    why: 'החלטה 11: 101 ↔ 111 — הופכים את הספרה האמצעית',
+    why: 'החלטה 11: 101 ⇄ 111 — הופכים את הספרה האמצעית',
   },
   { code: '{5: 7, 7: 5}[x]', expect: ok('mapping', 'direct'), why: 'החלטה 11: מיפוי, כתוב בדיוק כמו בטבלה' },
   {

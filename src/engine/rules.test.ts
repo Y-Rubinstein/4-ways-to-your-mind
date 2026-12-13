@@ -78,7 +78,9 @@ describe('rules — החלטות 2, 3: תנאי מוסווה', () => {
     expect(checkRules(code)).toMatchObject({ kind: 'disguised', what });
   });
 
-  test('הודעה בטון משועשע עם 🦁', () => {
-    expect(checkRules('x => x ? 1 : 2')?.message).toContain('🦁');
+  test('הודעה בטון משועשע, בלי אימוג\'י (החלטות 3, 72)', () => {
+    const message = checkRules('x => x ? 1 : 2')?.message ?? '';
+    expect(message).toContain('בתחפושת');
+    expect(message).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 });

@@ -26,7 +26,7 @@ const EXAMPLES: Record<FamilyId, Partial<Record<LevelId, string>>> = {
   'digit-sum': { creative: 'ספרות של 30 - x' },
   'math-functions': { creative: 'Math.abs, cos...' },
   'xor-bits': { deep: 'x ^ 2', creative: '(~x & 7) | 5', generalizing: 'x ^ 5 ^ 7' },
-  'binary-digit-flip': { creative: '101 ↔ 111' },
+  'binary-digit-flip': { creative: '101 ⇄ 111' },
   mapping: { direct: '{5:7, 7:5}[x]' },
   'array-index': { deep: '"1234765"[x - 1]' },
   complement: { creative: '"57".replace(x, "")', generalizing: 'Set + delete' },
@@ -68,13 +68,13 @@ describe('families.ts — spec families.md, החלטות 10, 11', () => {
       [['direct', 0], ['deep', 1], ['creative', 2], ['generalizing', 3]]);
   });
 
-  test('ק7: שמות ואימוג\'י מדויקים', () => {
-    expect(GROUPS.map((g) => [g.name, g.emoji])).toEqual([
-      ['מתמטי', '🔢'], ['בוליאני', '⚡'], ['מבני נתונים', '🗂️'], ['פורץ דרך', '✨'],
+  test('ק7: שמות וסימנים מדויקים, בלי אימוג\'י (החלטה 72)', () => {
+    expect(GROUPS.map((g) => [g.name, g.glyph])).toEqual([
+      ['מתמטי', '∑'], ['בוליאני', '⊕'], ['מבני נתונים', '[ ]'], ['פורץ דרך', '✱'],
     ]);
-    expect(LEVELS.map((l) => [l.name, l.emoji])).toEqual([
-      ['ישירה', '🟢'], ['עמוקה', '🔵'], ['יצירתית', '🟣'], ['מכלילה', '🟡'],
-    ]);
+    expect(LEVELS.map((l) => l.name)).toEqual(['ישירה', 'עמוקה', 'יצירתית', 'מכלילה']);
+    for (const l of LEVELS) expect(Object.keys(l)).not.toContain('emoji');
+    expect(source).not.toMatch(/\p{Extended_Pictographic}/u);
     for (const expected of EXPECTED_FAMILIES) {
       const f = getFamily(expected.id);
       expect(f.name).toBe(expected.name);

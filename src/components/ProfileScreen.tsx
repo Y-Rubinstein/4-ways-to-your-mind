@@ -1,15 +1,17 @@
-// מסך הפרופיל (שלב 3): ארכיטיפ ותיאור, מדדים, תגים, הפתרונות והגלריה.
-// מחליף את המסך הזמני של החלטה 39. גרפים עם Recharts — בשלב 4.
-import { useMemo, useState, type ReactNode } from 'react';
-import type { ChallengeResult } from '../challenge/state';
+// מסך הפרופיל (שלב 3): כותרת סיכום, ארכיטיפ ותיאור, מדדים, תגים, הפתרונות וכרטיסי הפרס.
+// מחליף את המסך הזמני של החלטה 39. בלי אימוג'י: סימני קבוצה, מד רמה וחותמות (החלטה 72).
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ChallengeResult, PrizeChoice } from '../challenge/state';
 import { getFamily, getGroup, type GroupId } from '../engine/families';
-import { galleryItems, type GalleryItem } from '../profile/gallery';
+import { summaryHeadline } from '../profile/headlines';
 import { IDEAS } from '../profile/ideas';
+import { isOpened, keysLeft, openPrize, prizeCardsFor, prizeKeys, type PrizeCard } from '../profile/prizes';
 import { buildProfile, type Profile } from '../profile/profile';
 import {
   ARCHETYPES, BADGES, PACE_LABELS, PROFILE_TEXTS as T, TRANSITION_LABELS, describeProfile,
 } from '../profile/texts';
-import { LevelMeter, Topbar, formatDuration } from './bits';
+import { BlankMark, GroupMark, KeyMark, LevelMeter, Topbar, formatDuration } from './bits';
+import { useEnv } from './env';
 import { CommunityPanel } from '../community/CommunityPanel';
 
 const CORE: readonly GroupId[] = ['math', 'bool', 'struct'];
@@ -29,9 +31,7 @@ function Breadth({ profile }: { profile: Profile }) {
     <Metric title={T.breadth}>
       <div className="breadth" role="img" aria-label={`${T.breadth}: ${T.breadthOf(count)}`}>
         {CORE.map((g) => (
-          <span key={g} className={groups.includes(g) ? 'breadth-cell on' : 'breadth-cell'} data-group={g} aria-hidden="true">
-            {getGroup(g).emoji}
-          </span>
+          <GroupMark key={g} group={g} off={!groups.includes(g)} />
         ))}
       </div>
       <p className="metric-value">{T.breadthOf(count)}</p>
@@ -101,7 +101,7 @@ function Independence({ profile }: { profile: Profile }) {
           <p className="metric-value">{T.independenceOf(alone, total)}</p>
         </>
       ) : (
-        <p className="muted">—</p>
+        <p className="muted">{T.noData}</p>
       )}
     </Metric>
   );
@@ -125,7 +125,7 @@ function Pace({ profile }: { profile: Profile }) {
           ))}
         </ul>
       ) : (
-        <p className="muted">—</p>
+        <p className="muted">{T.noData}</p>
       )}
     </Metric>
   );
@@ -148,38 +148,146 @@ function Persistence({ profile }: { profile: Profile }) {
   );
 }
 
-function GalleryCard({ item }: { item: GalleryItem }) {
-  const [open, setOpen] = useState(false);
-  const id = `gallery-${item.family}`;
+/** כרטיס פרס אחד: סגור (רמז ומפתח) או פתוח (קוד, משפחה ורעיון, הסבר). החלטה 69. */
+function PrizeCardView({
+  card,
+  open,
+  canOpen,
+  focus,
+  onOpen,
+}: {
+  card: PrizeCard;
+  open: boolean;
+  canOpen: boolean;
+  focus: boolean;
+  onOpen: (card: PrizeCard) => void;
+}) {
+  const title = useRef<HTMLHeadingElement>(null);
+  // הכפתור נעלם כשהכרטיס נפתח, ולכן הפוקוס עובר לכותרת שלו.
+  useEffect(() => {
+    if (open && focus) title.current?.focus();
+  }, [open, focus]);
+
+  if (!open) {
+    // aria-disabled ולא disabled: גם כשנגמרו המפתחות, אפשר להגיע במקלדת לרמזים שעל הכרטיסים.
+    return (
+      <li className="prize is-closed">
+        <button
+          type="button"
+          className="prize-closed"
+          aria-disabled={!canOpen || undefined}
+          aria-label={canOpen ? T.prizeOpenAria(card.hint) : T.prizeLockedAria(card.hint)}
+          onClick={() => {
+            if (canOpen) onOpen(card);
+          }}
+        >
+          <span className="prize-hint">{card.hint}</span>
+          <span className="prize-action" aria-hidden="true">
+            <KeyMark /> {T.prizeOpen}
+          </span>
+        </button>
+      </li>
+    );
+  }
+
   return (
-    <li className="gallery-card" data-group={item.group}>
-      <span className="tag" data-group={item.group}>
-        {getGroup(item.group).name} · {item.name}
-      </span>
-      <p>{item.idea}</p>
-      <button
-        type="button"
-        className="gallery-example"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <code className="mono" dir="ltr">{item.example}</code>
-        <span className="gallery-why">{open ? 'הסתר' : 'למה זה עובד?'}</span>
-      </button>
-      <p id={id} className="gallery-explain" hidden={!open}>
-        {item.explain}
-      </p>
+    <li className="prize is-open" data-group={card.group}>
+      <h4 ref={title} tabIndex={-1} className="prize-title">
+        <GroupMark group={card.group} />
+        <span>
+          {getGroup(card.group).name} · {card.name}
+        </span>
+      </h4>
+      <p className="prize-idea">{card.idea}</p>
+      <pre className="code mono prize-code" dir="ltr">
+        <code>{card.code}</code>
+      </pre>
+      <p className="prize-explain">{card.explain}</p>
+      <LevelMeter level={card.level} />
     </li>
   );
 }
 
-export function ProfileScreen({ result, onRestart }: { result: ChallengeResult; onRestart: () => void }) {
+function Prizes({
+  result,
+  choices,
+  justOpened,
+  onOpen,
+}: {
+  result: ChallengeResult;
+  choices: readonly PrizeChoice[];
+  /** הכרטיס שהמשתמש פתח עכשיו, בלחיצה. רק אליו עובר הפוקוס (לא בטעינה של בחירות קודמות). */
+  justOpened: PrizeCard | null;
+  onOpen: (card: PrizeCard) => void;
+}) {
+  const cards = useMemo(() => prizeCardsFor(result.solutions), [result.solutions]);
+  const keys = prizeKeys(result.solutions);
+  const left = keysLeft(keys, choices);
+  const closedLeft = cards.some((c) => !isOpened(c, choices));
+
+  return (
+    <section className="block" aria-labelledby="prizes-title">
+      <h3 id="prizes-title" className="section-title">{T.prizesTitle}</h3>
+      {cards.length === 0 ? (
+        <p className="muted prizes-sub">{T.prizesEmpty}</p>
+      ) : (
+        <>
+          <p className="muted prizes-sub">{result.solutions.length > 0 ? T.prizesSub : T.prizesSubNone}</p>
+          <p className="keys" role="status">
+            <span className="keys-row" aria-hidden="true">
+              {Array.from({ length: keys }, (_, i) => (
+                <KeyMark key={i} used={i < choices.length} />
+              ))}
+            </span>
+            {justOpened && <span className="visually-hidden">{T.prizeOpened(justOpened.name)}. </span>}
+            {T.keysLeft(left)}
+          </p>
+          <ul className="prizes">
+            {cards.map((card) => (
+              <PrizeCardView
+                key={card.id}
+                card={card}
+                open={isOpened(card, choices)}
+                canOpen={left > 0}
+                focus={justOpened?.id === card.id}
+                onOpen={onOpen}
+              />
+            ))}
+          </ul>
+          {left === 0 && closedLeft && <p className="prizes-more">{T.prizesMore}</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function ProfileScreen({
+  result,
+  onRestart,
+  onPrizeChoices,
+}: {
+  result: ChallengeResult;
+  onRestart: () => void;
+  /** נקרא אחרי כל כרטיס שנפתח, עם כל הבחירות עד עכשיו (החלטות 34, 69). */
+  onPrizeChoices?: (choices: readonly PrizeChoice[]) => void;
+}) {
+  const { now } = useEnv();
   const profile = useMemo(() => buildProfile(result), [result]);
   const archetype = ARCHETYPES[profile.archetype];
+  const headline = summaryHeadline(profile);
   const sentences = describeProfile(profile);
-  const gallery = galleryItems(profile.unusedFamilies);
   const archetypeGroup = profile.solutions.find((s) => !s.aiDeclared && getGroup(s.group).isCore)?.group ?? profile.instinct?.group;
+
+  const [openedAt] = useState(() => now());
+  const [prizeChoices, setPrizeChoices] = useState<readonly PrizeChoice[]>(() => result.prizeChoices ?? []);
+  const [justOpened, setJustOpened] = useState<PrizeCard | null>(null);
+  const handleOpen = (card: PrizeCard) => {
+    const next = openPrize(prizeChoices, card, prizeKeys(result.solutions), now() - openedAt);
+    if (next === prizeChoices) return;
+    setPrizeChoices(next);
+    setJustOpened(card);
+    onPrizeChoices?.(next);
+  };
 
   return (
     <div className="page profile">
@@ -188,14 +296,16 @@ export function ProfileScreen({ result, onRestart }: { result: ChallengeResult; 
         <span className="quiet-clock mono" dir="ltr">{formatDuration(result.durationMs)}</span>
       </Topbar>
       <main>
-        <section className="block" aria-labelledby="profile-title">
+        <section className="block" aria-labelledby="profile-title" aria-describedby="profile-headline">
           <div className="block-head">
             <span className="idx mono">03</span>
             <p className="eyebrow mono">{T.title}</p>
           </div>
+          <p id="profile-headline" className="summary-headline">{headline}</p>
           <div className="archetype" data-group={archetypeGroup}>
             <h2 id="profile-title" className="archetype-name">
-              <span aria-hidden="true">{archetype.emoji}</span> {archetype.name}
+              {archetypeGroup ? <GroupMark group={archetypeGroup} /> : <BlankMark />}
+              <span>{archetype.name}</span>
             </h2>
             <div className="archetype-text">
               {sentences.map((s) => (
@@ -222,11 +332,10 @@ export function ProfileScreen({ result, onRestart }: { result: ChallengeResult; 
           {profile.badges.length > 0 && (
             <>
               <h3 className="section-title">{T.badgesTitle}</h3>
-              <ul className="badges">
+              <ul className="badges" aria-label={T.badgesTitle}>
                 {profile.badges.map((b) => (
                   <li key={b} className="badge" data-badge={b}>
-                    <span className="badge-emoji" aria-hidden="true">{BADGES[b].emoji}</span>
-                    <span className="badge-name">{BADGES[b].name}</span>
+                    <span className="stamp">{BADGES[b].name}</span>
                     <span className="badge-detail">{BADGES[b].detail}</span>
                   </li>
                 ))}
@@ -276,7 +385,7 @@ export function ProfileScreen({ result, onRestart }: { result: ChallengeResult; 
         {profile.explanations.length > 0 && (
           <section className="block" aria-labelledby="explanations-title">
             <h3 id="explanations-title" className="section-title">{T.explanationsTitle}</h3>
-            <p className="muted gallery-sub">{T.explanationsSub}</p>
+            <p className="muted prizes-sub">{T.explanationsSub}</p>
             <ul className="explanations">
               {profile.explanations.map((e, i) => (
                 <li key={i}>
@@ -290,17 +399,9 @@ export function ProfileScreen({ result, onRestart }: { result: ChallengeResult; 
 
         <CommunityPanel result={result} />
 
-        <section className="block" aria-labelledby="gallery-title">
-          <h3 id="gallery-title" className="section-title">{T.galleryTitle}</h3>
-          <p className="muted gallery-sub">{gallery.length > 0 ? T.gallerySub : T.galleryEmpty}</p>
-          {gallery.length > 0 && (
-            <ul className="gallery">
-              {gallery.map((item) => (
-                <GalleryCard key={item.family} item={item} />
-              ))}
-            </ul>
-          )}
+        <Prizes result={result} choices={prizeChoices} justOpened={justOpened} onOpen={handleOpen} />
 
+        <section className="block">
           <div className="finish-row">
             <button type="button" className="btn-secondary" onClick={onRestart}>
               {T.restart}

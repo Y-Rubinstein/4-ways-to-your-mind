@@ -8,11 +8,10 @@ import {
 import type { HintId } from '../challenge/hints';
 import {
   SLOT_COUNT, checkNudge, createChallenge, dismissNudge, finishChallenge, ownCode, previousForEngine, recordAttempt,
-  recordExplanation, revealHint, withdrawnVerdict, wordSlotsUsed, type AttemptInput, type ChallengeResult,
+  recordExplanation, revealHint, withdrawnVerdict, type AttemptInput, type ChallengeResult,
   type ChallengeState, type Declaration,
 } from '../challenge/state';
 import { UI_TEXTS } from '../challenge/texts';
-import { MAX_WORD_SLOTS } from '../challenge/words';
 import { QuietClock, Topbar } from './bits';
 import { useEnv } from './env';
 import { Slot, type AiChoice, type WordsSubmission } from './Slot';
@@ -192,7 +191,6 @@ export function Challenge({ nickname, onFinish }: ChallengeProps) {
   };
 
   const solved = state.accepted.length;
-  const wordsLeft = Math.max(0, MAX_WORD_SLOTS - wordSlotsUsed(state));
   return (
     <div className="page">
       <Topbar>
@@ -229,7 +227,6 @@ export function Challenge({ nickname, onFinish }: ChallengeProps) {
                 choosing={pendingChoice?.slot === i}
                 focusToken={focus.slot === i ? focus.token : 0}
                 previousFamilies={state.accepted.filter((a) => a.slot < i).map((a) => a.family)}
-                wordsLeft={wordsLeft}
                 onEdit={handleEdit(i)}
                 onCheck={() => handleCheck(i)}
                 onChoice={handleChoice}

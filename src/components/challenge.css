@@ -360,3 +360,18 @@
   font-size: 14px;
   color: var(--ink-2);
 }
+
+/* ---------- "Explain in words" (decision 71): always available; a thin pen stroke instead of an emoji (decision 72) ---------- */
+.btn-words {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pen-mark {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 1.5px solid currentColor;
+  transform: rotate(-35deg);
+}

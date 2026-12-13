@@ -37,7 +37,7 @@ describe('analyze — החלטה 7: דומה מדי לפי משפחה', () => {
     const a = await accept('x => "-----7-5".indexOf(x)');
     const v = expectKind(await analyze('x => [...Array(12)].slice(x).length', [a], syncExecutor), 'accepted');
     expect(v.family).toBe('breakthrough');
-    expect(v.message).toBe('וואו, לא חשבנו על זה! ✨');
+    expect(v.message).toBe('וואו, לא חשבנו על זה!');
   });
 
   test('הודעת קבלה רגילה', async () => {
@@ -120,11 +120,11 @@ describe('analyze — פסקי דין שאינם קבלה', () => {
       error: 'timeout',
     });
     const v = expectKind(await analyze('x => 12 - x', [], timeoutExec), 'broken');
-    expect(v.message).toContain('⏳');
+    expect(v.message).toContain('יותר מדי זמן');
   });
 
-  test('ההודעה למשתמש בעברית', async () => {
+  test('ההודעה למשתמש בעברית, בלי אימוג\'י (החלטה 72)', async () => {
     const v = await analyze('x => x ? 7 : 5', [], syncExecutor);
-    expect(v.message).toBe('טרנרי הוא if בתחפושת. יפה שניסיתם 🦁');
+    expect(v.message).toBe('טרנרי הוא if בתחפושת. יפה שניסיתם.');
   });
 });
