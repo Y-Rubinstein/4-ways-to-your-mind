@@ -20,6 +20,8 @@ export type Verdict =
   | { kind: 'similar'; family: FamilyId; level: LevelId; similarTo: number; message: string }
   | {
       kind: 'accepted'; family: FamilyId; level: LevelId;
+      /** החלטה 51: כלי שני משמעותי במסלול של x. לא משפיע על "דומה מדי". */
+      secondaryFamily: FamilyId | null;
       isNewGroup: boolean;
       stringNote: boolean;
       equivalentTo: number | null;
@@ -68,6 +70,7 @@ export async function analyze(code: string, previous: Accepted[], exec: Executor
 
   const result = await run(code, exec);
   if (result.error === 'syntax') return { kind: 'syntax', message: TEXTS.syntax('הדפדפן לא הצליח לבנות את הפונקציה') };
+  if (result.error === 'unsafe') return { kind: 'unsafe', message: TEXTS.unsafe('קוד חסום') };
 
   const at5 = result.values[5];
   const at7 = result.values[7];
@@ -82,10 +85,11 @@ export async function analyze(code: string, previous: Accepted[], exec: Executor
 
   const parsed = parseSolution(code);
   if (!parsed.ok) return { kind: 'syntax', message: TEXTS.syntax(parsed.error) };
-  const { family, level } = classify(parsed.program, parsed.source);
+  const { family, level, secondaryFamily, ambiguous } = classify(parsed.program, parsed.source);
   const fingerprint = toFingerprint(result);
 
-  const similarTo = findSimilar(family, previous);
+  // החלטה 50: כשכמה משפחות מתחרות בחוזק דומה — הספק לטובת המשתמש, בלי "דומה מדי"
+  const similarTo = ambiguous ? -1 : findSimilar(family, previous);
   if (similarTo !== -1) {
     return {
       kind: 'similar', family, level, similarTo,
@@ -98,6 +102,7 @@ export async function analyze(code: string, previous: Accepted[], exec: Executor
     kind: 'accepted',
     family,
     level,
+    secondaryFamily,
     isNewGroup: !previous.some((p) => getFamily(p.family).group === group),
     stringNote,
     equivalentTo: findEquivalent(family, fingerprint, previous),

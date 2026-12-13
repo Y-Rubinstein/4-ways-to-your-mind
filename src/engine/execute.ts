@@ -1,6 +1,8 @@
 // הופך את הקוד של המשתמש לפונקציה ומריץ אותה על קלטים (החלטה 24).
 // רץ בתוך ה-Worker (runner.ts) ובאופן סינכרוני בבדיקות.
-import { parseSolution, unwrapParens, walk, type AnyNode, type Program } from './ast';
+import { parseSolution, walk, type AnyNode, type Program } from './ast';
+import { detectForm } from './form';
+import { checkRules } from './rules';
 
 /** ערך שחזר מהרצה, בצורה שאפשר להעביר ב-postMessage. */
 export type RunValue =
@@ -9,8 +11,8 @@ export type RunValue =
   | { t: 'other'; v: string }
   | 'ERR';
 
-/** שגיאה כללית שמונעת הרצה בכלל. */
-export type RunError = 'syntax' | 'no-function' | 'init' | 'timeout';
+/** שגיאה כללית שמונעת הרצה בכלל. 'unsafe' — הבדיקה הסטטית חסמה את הקוד לפני ההרצה (החלטה 44). */
+export type RunError = 'syntax' | 'no-function' | 'init' | 'timeout' | 'unsafe';
 
 export interface RunResult {
   readonly values: RunValue[];
@@ -30,41 +32,9 @@ export function failedResult(inputs: readonly number[], error: RunError): RunRes
   return { values: inputs.map(() => 'ERR' as const), error };
 }
 
-// ── זיהוי הצורה ──
+// ── זיהוי הצורה: form.ts (החלטות 24, 42) ──
 
-type Form =
-  | { kind: 'named'; name: string }
-  | { kind: 'function-expression'; statement: AnyNode; expression: AnyNode }
-  | { kind: 'expression'; statement: AnyNode; expression: AnyNode };
-
-function isFunctionNode(node: AnyNode | null | undefined): boolean {
-  if (!node) return false;
-  const inner = unwrapParens(node);
-  return inner.type === 'ArrowFunctionExpression' || inner.type === 'FunctionExpression';
-}
-
-/** החלטה 24: פונקציה בשם swap אם יש, אחרת הפונקציה האחרונה; אחרת ביטוי אחרון. */
-export function detectForm(program: Program): Form | null {
-  const named: string[] = [];
-  for (const statement of program.body) {
-    if (statement.type === 'FunctionDeclaration' && statement.id) {
-      named.push(statement.id.name);
-    } else if (statement.type === 'VariableDeclaration') {
-      for (const decl of statement.declarations) {
-        if (decl.id.type === 'Identifier' && isFunctionNode(decl.init)) named.push(decl.id.name);
-      }
-    }
-  }
-  if (named.length > 0) {
-    return { kind: 'named', name: named.includes('swap') ? 'swap' : named[named.length - 1] };
-  }
-  const last = program.body[program.body.length - 1];
-  if (last && last.type === 'ExpressionStatement') {
-    const kind = isFunctionNode(last.expression) ? 'function-expression' : 'expression';
-    return { kind, statement: last, expression: last.expression };
-  }
-  return null;
-}
+export { detectForm };
 
 // ── שמירה מפני לולאות ורקורסיה ──
 
@@ -195,8 +165,13 @@ export function toRunValue(value: unknown): RunValue {
   return { t: 'other', v: describeOther(value) };
 }
 
-/** מריץ את הקוד על כל קלט. כל שגיאה (כולל RangeError של עומק או לולאה) הופכת ל-'ERR'. */
+/**
+ * מריץ את הקוד על כל קלט. כל שגיאה (כולל RangeError של עומק או לולאה) הופכת ל-'ERR'.
+ * החלטה 44: הבדיקות הסטטיות של הבטיחות רצות קודם, כך שקוד חסום לא רץ אף פעם —
+ * גם בבדיקות, שרצות בתוך Node ולא ב-Worker.
+ */
 export function executeSync(code: string, inputs: number[]): RunResult {
+  if (checkRules(code)?.kind === 'unsafe') return failedResult(inputs, 'unsafe');
   const compiled = compile(code);
   if (!compiled.ok) return failedResult(inputs, compiled.error);
   const values = inputs.map((x): RunValue => {

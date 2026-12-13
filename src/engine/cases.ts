@@ -112,8 +112,9 @@ export const CASES: readonly SolutionCase[] = [
   { code: 'x => x < 6 ? 7 : 5', expect: { kind: 'banned', what: '<' }, why: 'החלטה 2: <' },
   { code: 'x => x >= 6 ? 5 : 7', expect: { kind: 'banned', what: '>=' }, why: 'החלטה 2: >=' },
   { code: 'x => [7, 5].filter(n => n != x)[0]', expect: { kind: 'banned', what: '!=' }, why: 'החלטה 2: !=' },
-  { code: 'x => x ^ (1 << 1)', expect: ok('xor-bits', 'creative'), why: 'החלטה 2: << אינו השוואה' },
-  { code: 'x => x ^ (4 >> 1)', expect: ok('xor-bits', 'creative'), why: 'החלטה 2: >> אינו השוואה' },
+  // עודכן בהחלטה 47 (היה creative): 1 << 1 הוא קבוע שמחושב מראש, ולכן זה x ^ 2 — פעולה ביטית אחת על x
+  { code: 'x => x ^ (1 << 1)', expect: ok('xor-bits', 'deep'), why: 'החלטות 2, 47: << אינו השוואה; 1 << 1 הוא קבוע' },
+  { code: 'x => x ^ (4 >> 1)', expect: ok('xor-bits', 'deep'), why: 'החלטות 2, 47: >> אינו השוואה; 4 >> 1 הוא קבוע' },
 
   // ── תנאי מוסווה (החלטות 2, 3) ──
   { code: 'x => x - 5 ? 5 : 7', expect: { kind: 'disguised', what: '?:' }, why: 'החלטה 2: טרנרי' },
@@ -214,8 +215,14 @@ export const CASES: readonly SolutionCase[] = [
     expect: ok('digit-sum', 'creative'),
     why: 'סכום ספרות עם split',
   },
-  { code: 'x => Math.max(5, 7) + Math.min(5, 7) - x', expect: ok('math-functions', 'creative'), why: 'פונקציות מתמטיות — אין להן רמה מכלילה' },
-  { code: 'x => Math.sqrt(144) - x', expect: ok('math-functions', 'creative'), why: 'Math.sqrt' },
+  // עודכנו בהחלטות 46, 48 (היו math-functions, creative): Math.* שלא פועל על x אינו הכלי במסלול של x
+  {
+    code: 'x => Math.max(5, 7) + Math.min(5, 7) - x',
+    expect: ok('constant-sum', 'generalizing'),
+    why: 'החלטות 46, 48: הכלי על x הוא החיסור; 5 ו-7 עצמם כארגומנטים של אותה קריאה — מכלילה',
+  },
+  { code: 'x => Math.sqrt(144) - x', expect: ok('constant-sum', 'direct'), why: 'החלטות 46, 47: Math.sqrt(144) הוא הקבוע 12' },
+  { code: 'x => 12 - Math.sqrt(x * x)', expect: ok('math-functions', 'creative'), why: 'החלטה 46: Math.sqrt שהארגומנט שלו תלוי ב-x' },
   {
     code: 'x => parseInt(x.toString(2).replace(/.(?=.$)/, d => 1 - d), 2)',
     expect: ok('binary-digit-flip', 'creative'),
@@ -225,12 +232,12 @@ export const CASES: readonly SolutionCase[] = [
   { code: 'x => x ^ 0b10', expect: ok('binary-digit-flip', 'creative'), why: 'ליטרל 0b נחשב הפיכת ספרה בינארית (הסדר מהספציפי לכללי)' },
   { code: 'x => ({ 5: () => 7, 7: () => 5 })[x]()', expect: ok('mapping', 'direct'), why: 'מיפוי לפונקציות' },
   { code: 'x => new Map([[5, 7], [7, 5]]).get(x)', expect: ok('mapping', 'direct'), why: 'Map' },
-  { code: 'x => Object.fromEntries([[5, 7], [7, 5]])[x]', expect: ok('mapping', 'direct'), why: 'שכבה 2: fromEntries' },
+  { code: 'x => Object.fromEntries([[5, 7], [7, 5]])[x]', expect: ok('mapping', 'direct'), why: 'החלטה 46: fromEntries שניגשים אליו לפי x' },
   { code: 'x => [7, 5][(x - 5) / 2]', expect: ok('array-index', 'deep'), why: 'אינדקס מחושב' },
   { code: 'x => "57".charAt((7 - x) / 2)', expect: ok('array-index', 'deep', true), why: 'charAt' },
   { code: 'x => [5, 7].filter(n => n - x)[0]', expect: ok('complement', 'generalizing'), why: 'filter על [5, 7]' },
-  { code: 'x => "57".split(x).join("")', expect: ok('complement', 'creative', true), why: 'שכבה 2: split + join מסלק את x' },
-  { code: 'x => [...new Set([x, 7, 5])].pop()', expect: ok('complement', 'generalizing'), why: 'שכבה 2: Set מסלק את הכפילות' },
+  { code: 'x => "57".split(x).join("")', expect: ok('complement', 'creative', true), why: 'החלטה 46: split לפי x על אוסף קבוע מסלק את x' },
+  { code: 'x => [...new Set([x, 7, 5])].pop()', expect: ok('complement', 'generalizing'), why: 'החלטה 46: Set מסלק את הכפילות' },
 
   // ── פורץ דרך ──
   { code: 'x => "-----7-5".indexOf(x)', expect: ok('breakthrough', 'creative'), why: 'המיקום הוא התשובה' },

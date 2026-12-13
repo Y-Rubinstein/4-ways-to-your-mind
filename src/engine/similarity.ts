@@ -33,14 +33,33 @@ export function countSharedOutputs(a: Fingerprint, b: Fingerprint): number {
   return shared;
 }
 
+/** החלטה 52: פתרון "רווי" מחזיר אותו ערך ברוב הקלטים (10 ומעלה מתוך 19). */
+export const SATURATION_THRESHOLD = 10;
+
+/** האם הפתרון מחזיר אותו מספר ברוב הקלטים (בלי 5 ו-7). חפיפה איתו היא מקרית, לא שקילות. */
+export function isSaturated(fp: Fingerprint): boolean {
+  const counts = new Map<number, number>();
+  for (const x of FINGERPRINT_INPUTS) {
+    if (EXCLUDED_INPUTS.has(x)) continue;
+    const value = fp[x];
+    if (value === null || value === undefined) continue;
+    // ערכים בסטייה של עד TOLERANCE נחשבים זהים
+    const key = [...counts.keys()].find((k) => Math.abs(k - value) < TOLERANCE) ?? value;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.values()].some((n) => n >= SATURATION_THRESHOLD);
+}
+
 /** אינדקס הפתרון הקודם הראשון ממשפחה אחרת שמתנהג כמו הפתרון הזה, או null. */
 export function findEquivalent(
   family: FamilyId,
   fingerprint: Fingerprint,
   previous: readonly Previous[],
 ): number | null {
+  if (isSaturated(fingerprint)) return null;
   const index = previous.findIndex(
-    (p) => p.family !== family && countSharedOutputs(fingerprint, p.fingerprint) >= EQUIVALENCE_THRESHOLD,
+    (p) => p.family !== family && !isSaturated(p.fingerprint)
+      && countSharedOutputs(fingerprint, p.fingerprint) >= EQUIVALENCE_THRESHOLD,
   );
   return index === -1 ? null : index;
 }
