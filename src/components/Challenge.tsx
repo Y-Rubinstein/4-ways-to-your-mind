@@ -1,86 +1,194 @@
-// מסך האתגר: ארבע משבצות, בדיקה מול המנוע, רמזים, זיהוי הדבקה וקצב, ו"סיימתי".
-import { useRef, useState } from 'react';
-import { analyze } from '../engine/analyze';
+// מסך האתגר: ארבע משבצות, בדיקה מול המנוע, רמזים, שאלת ההדבקה, ההצעה למי שנתקע ו"סיימתי".
+import { useEffect, useRef, useState } from 'react';
+import { analyze, type Verdict } from '../engine/analyze';
+import { describeVerdict, feedbackText } from '../challenge/feedback';
 import {
-  createIntegrity, isSuspicious, recordEdit, type EditChange, type IntegrityState,
+  createIntegrity, declare, freshDraft, isSuspicious, recordEdits, type EditChange, type IntegrityState,
 } from '../challenge/integrity';
+import type { HintId } from '../challenge/hints';
 import {
-  SLOT_COUNT, aiVerdict, createChallenge, finishChallenge, previousForEngine, recordAttempt, recordExplanation,
-  revealHint, wordSlotsUsed, type ChallengeResult, type ChallengeState,
+  SLOT_COUNT, checkNudge, createChallenge, dismissNudge, finishChallenge, ownCode, previousForEngine, recordAttempt,
+  recordExplanation, revealHint, withdrawnVerdict, wordSlotsUsed, type AttemptInput, type ChallengeResult,
+  type ChallengeState, type Declaration,
 } from '../challenge/state';
 import { UI_TEXTS } from '../challenge/texts';
 import { MAX_WORD_SLOTS } from '../challenge/words';
 import { QuietClock, Topbar } from './bits';
 import { useEnv } from './env';
-import { Slot, type WordsSubmission } from './Slot';
+import { Slot, type AiChoice, type WordsSubmission } from './Slot';
 
 interface ChallengeProps {
   readonly nickname: string;
   readonly onFinish: (result: ChallengeResult) => void;
 }
 
+/** כל כמה זמן בודקים אם עברו 4 דקות בלי פתרון (החלטה 51). */
+export const NUDGE_CHECK_MS = 5000;
+
 const emptyDrafts = (): string[] => Array.from({ length: SLOT_COUNT }, () => '');
+
+/** ניסיון חשוד שמחכה לתשובה "איך הקוד נוצר?" (החלטה 50). הזמן והרמזים — מרגע הלחיצה. */
+interface PendingChoice {
+  readonly slot: number;
+  readonly code: string;
+  readonly paste: boolean;
+  readonly inhumanSpeed: boolean;
+  readonly clickedAt: number;
+  readonly hintsBefore: readonly HintId[];
+}
+
+/** הכרזה לקורא המסך. המזהה עולה בכל הכרזה, כך שגם הודעה זהה מוקראת שוב (סקירה, ממצא 11). */
+interface Announcement {
+  readonly id: number;
+  readonly text: string;
+}
 
 export function Challenge({ nickname, onFinish }: ChallengeProps) {
   const { executor, now } = useEnv();
   const [state, setState] = useState<ChallengeState>(() => createChallenge(nickname, now()));
   const [drafts, setDrafts] = useState<string[]>(emptyDrafts);
   const [busy, setBusy] = useState(false);
-  const integrity = useRef<IntegrityState[]>(Array.from({ length: SLOT_COUNT }, () => createIntegrity()));
+  const [pendingChoice, setPendingChoice] = useState<PendingChoice | null>(null);
+  const [announcement, setAnnouncement] = useState<Announcement>({ id: 0, text: '' });
+  const [focus, setFocus] = useState({ slot: 0, token: 0 });
 
-  const ownCode = () => state.history.map((a) => a.code).join('\n');
+  // המצב העדכני, לקריאה אחרי await בלי closure ישן.
+  const stateRef = useRef(state);
+  const draftsRef = useRef(drafts);
+  const integrity = useRef<IntegrityState[]>(Array.from({ length: SLOT_COUNT }, () => createIntegrity()));
+  /** בדיקה רצה — הגנה מלחיצה כפולה לפני ש-React מספיק לרנדר (סקירה, ממצא 10). */
+  const inFlight = useRef(false);
+  /** הבדיקה שרצה עכשיו, כדי ש"סיימתי" יחכה לה (סקירה, ממצא 6). */
+  const running = useRef<Promise<void> | null>(null);
+  const finishing = useRef(false);
+
+  const commit = (next: ChallengeState) => {
+    stateRef.current = next;
+    setState(next);
+  };
+  const setDraft = (slot: number, value: string) => {
+    draftsRef.current = draftsRef.current.map((v, i) => (i === slot ? value : v));
+    setDrafts(draftsRef.current);
+  };
+  const announce = (text: string) => setAnnouncement((a) => ({ id: a.id + 1, text }));
+  const focusEditor = (slot: number) => setFocus((f) => ({ slot, token: f.token + 1 }));
+
+  // החלטה 51: 4 דקות בלי פתרון במשבצת הפעילה.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const next = checkNudge(stateRef.current, now());
+      if (next !== stateRef.current) commit(next);
+    }, NUDGE_CHECK_MS);
+    return () => clearInterval(id);
+  }, [now]);
 
   const handleEdit = (slot: number) => (next: string, changes: readonly EditChange[]) => {
-    const before = drafts[slot];
-    const at = now();
-    let track = integrity.current[slot];
-    for (const change of changes) track = recordEdit(track, change, `${ownCode()}\n${before}`, at);
-    // מחיקה של הכול מתחילה טיוטה נקייה
-    integrity.current[slot] = next.trim() === '' ? createIntegrity(track.ownText) : track;
-    setDrafts((d) => d.map((v, i) => (i === slot ? next : v)));
+    const before = draftsRef.current[slot];
+    integrity.current[slot] = recordEdits(
+      integrity.current[slot], changes, ownCode(stateRef.current), before, next, now(),
+    );
+    // הקוד השתנה — השאלה הייתה על הקוד הקודם.
+    setPendingChoice((p) => (p?.slot === slot ? null : p));
+    setDraft(slot, next);
   };
 
-  const handleCheck = async (slot: number) => {
-    const code = drafts[slot];
-    if (busy || code.trim() === '') return;
+  /** מריץ את המנוע ורושם את הניסיון. הזמן והרמזים נלקחו כבר ברגע הלחיצה (סקירה, ממצאים 4, 5). */
+  const runAttempt = (
+    input: Omit<AttemptInput, 'verdict'>,
+    clickedAt: number,
+    adjust: (verdict: Verdict) => Verdict = (v) => v,
+  ): Promise<void> => {
+    inFlight.current = true;
+    setBusy(true);
+    const job = (async () => {
+      try {
+        const verdict = adjust(await analyze(input.code, previousForEngine(stateRef.current), executor));
+        const before = stateRef.current;
+        const previousFamilies = before.accepted.map((a) => a.family);
+        const next = checkNudge(recordAttempt(before, { ...input, verdict }, clickedAt), clickedAt);
+        commit(next);
+        announce(feedbackText(describeVerdict(verdict, previousFamilies, input.declared === 'ai')));
+        if (verdict.kind === 'accepted' && input.slot + 1 < SLOT_COUNT) focusEditor(input.slot + 1);
+      } finally {
+        inFlight.current = false;
+        running.current = null;
+        setBusy(false);
+      }
+    })();
+    running.current = job;
+    return job;
+  };
+
+  const handleCheck = (slot: number) => {
+    const code = draftsRef.current[slot];
+    if (inFlight.current || code.trim() === '' || pendingChoice?.slot === slot) return;
+    const clickedAt = now();
+    const hintsBefore = stateRef.current.slots[slot].hints;
     const track = integrity.current[slot];
 
     if (isSuspicious(track)) {
-      // החלטה 4: נפסל בלי הרצה, נרשם בהיסטוריה, והטיוטה מתנקה כדי שייכתב מחדש
-      setState((s) =>
-        recordAttempt(s, { slot, code, verdict: aiVerdict(), paste: track.paste, inhumanSpeed: track.inhumanSpeed }, now()),
-      );
-      integrity.current[slot] = createIntegrity(track.ownText);
-      setDrafts((d) => d.map((v, i) => (i === slot ? '' : v)));
+      // החלטה 50: לא פוסלים ולא מוחקים — שואלים איך הקוד נוצר.
+      setPendingChoice({ slot, code, paste: track.paste, inhumanSpeed: track.inhumanSpeed, clickedAt, hintsBefore });
+      return;
+    }
+    // טיוטה שכבר נשאלה עליה שאלה ממשיכה עם אותה תשובה, עד שהיא מתרוקנת.
+    const declared = track.declared ?? undefined;
+    void runAttempt({ slot, code, paste: false, inhumanSpeed: false, declared, hintsBefore }, clickedAt);
+  };
+
+  const handleChoice = (choice: AiChoice) => {
+    const pending = pendingChoice;
+    if (!pending || inFlight.current) return;
+    setPendingChoice(null);
+    const { slot, code, paste, inhumanSpeed, clickedAt, hintsBefore } = pending;
+    const track = integrity.current[slot];
+
+    if (choice === 'withdraw') {
+      // הטיוטה מתנקה בלי להיכנס ל-undo, והניסיון נרשם בלי קנס.
+      commit(recordAttempt(
+        stateRef.current, { slot, code, verdict: withdrawnVerdict(), paste, inhumanSpeed, hintsBefore }, clickedAt,
+      ));
+      integrity.current[slot] = freshDraft({ ...track, foreign: [...track.foreign, code.trim()] });
+      setDraft(slot, '');
+      announce(feedbackText(describeVerdict(withdrawnVerdict())));
+      focusEditor(slot);
       return;
     }
 
-    setBusy(true);
-    try {
-      const verdict = await analyze(code, previousForEngine(state), executor);
-      setState((s) => recordAttempt(s, { slot, code, verdict, paste: false, inhumanSpeed: false }, now()));
-    } finally {
-      setBusy(false);
-    }
+    const declared: Declaration = choice;
+    integrity.current[slot] = declare(track, declared);
+    focusEditor(slot);
+    void runAttempt({ slot, code, paste, inhumanSpeed, declared, hintsBefore }, clickedAt);
   };
 
   /**
    * החלטות 48, 49: המשתמש אישר קוד שנבנה מהתבנית — מריצים אותו כרגיל, כולל "דומה מדי".
    * הקוד לא עובר את זיהוי ההדבקה: הוא נבנה מהמספרים של המשתמש, לא הודבק.
    */
-  const handleWords = async (slot: number, { code, words, extracted, filled }: WordsSubmission) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const raw = await analyze(code, previousForEngine(state), executor);
-      const verdict = raw.kind === 'broken' ? { ...raw, message: UI_TEXTS.wrongParams } : raw;
-      const input = {
-        slot, code, verdict, paste: false, inhumanSpeed: false, viaWords: true, words, wordsParams: { extracted, filled },
-      };
-      setState((s) => recordAttempt(s, input, now()));
-    } finally {
-      setBusy(false);
-    }
+  const handleWords = (slot: number, { code, words, extracted, filled }: WordsSubmission) => {
+    if (inFlight.current) return;
+    const clickedAt = now();
+    const hintsBefore = stateRef.current.slots[slot].hints;
+    void runAttempt(
+      { slot, code, paste: false, inhumanSpeed: false, viaWords: true, words, wordsParams: { extracted, filled }, hintsBefore },
+      clickedAt,
+      (raw) => (raw.kind === 'broken' ? { ...raw, message: UI_TEXTS.wrongParams } : raw),
+    );
+  };
+
+  const handleHint = (slot: number) => {
+    // ממצא 4: רמז לא נחשף בזמן בדיקה או כשהשאלה פתוחה.
+    if (inFlight.current || pendingChoice?.slot === slot) return;
+    commit(revealHint(stateRef.current, slot));
+  };
+
+  const handleFinish = async () => {
+    if (finishing.current) return;
+    finishing.current = true;
+    const clickedAt = now();
+    // ממצא 6: אם בדיקה רצה — מחכים לה, כדי שהניסיון האחרון ייכנס לתוצאה.
+    while (running.current) await running.current;
+    onFinish(finishChallenge(stateRef.current, clickedAt));
   };
 
   const solved = state.accepted.length;
@@ -103,6 +211,11 @@ export function Challenge({ nickname, onFinish }: ChallengeProps) {
             </p>
           </div>
 
+          {/* אזור הכרזות אחד וקבוע (סקירה, ממצא 8). המשוב הגלוי נמצא בכל משבצת. */}
+          <div role="status" aria-live="polite" className="visually-hidden" data-seq={announcement.id}>
+            {announcement.text && <p key={announcement.id}>{announcement.text}</p>}
+          </div>
+
           <ol className="slots">
             {state.slots.map((slot, i) => (
               <Slot
@@ -111,14 +224,25 @@ export function Challenge({ nickname, onFinish }: ChallengeProps) {
                 slot={slot}
                 solution={state.accepted.find((a) => a.slot === i)}
                 draft={drafts[i]}
-                busy={busy}
+                busy={busy || pendingChoice?.slot === i}
+                checking={busy}
+                choosing={pendingChoice?.slot === i}
+                focusToken={focus.slot === i ? focus.token : 0}
                 previousFamilies={state.accepted.filter((a) => a.slot < i).map((a) => a.family)}
                 wordsLeft={wordsLeft}
                 onEdit={handleEdit(i)}
-                onCheck={() => void handleCheck(i)}
-                onHint={() => setState((s) => revealHint(s, i))}
-                onSaveExplanation={(text) => setState((s) => recordExplanation(s, i, text, now()))}
-                onAcceptWords={(submission) => void handleWords(i, submission)}
+                onCheck={() => handleCheck(i)}
+                onChoice={handleChoice}
+                onHint={() => handleHint(i)}
+                onDismissNudge={() => {
+                  commit(dismissNudge(stateRef.current, i));
+                  focusEditor(i);
+                }}
+                onSaveExplanation={(text, message) => {
+                  commit(recordExplanation(stateRef.current, i, text, now()));
+                  announce(message);
+                }}
+                onAcceptWords={(submission) => handleWords(i, submission)}
               />
             ))}
           </ol>
@@ -130,7 +254,7 @@ export function Challenge({ nickname, onFinish }: ChallengeProps) {
             <button
               type="button"
               className={solved === SLOT_COUNT ? 'btn-primary' : 'btn-secondary'}
-              onClick={() => onFinish(finishChallenge(state, now()))}
+              onClick={() => void handleFinish()}
             >
               <span>{solved === SLOT_COUNT ? UI_TEXTS.finishAll : UI_TEXTS.finish}</span>
               <span className="btn-arrow" aria-hidden="true">

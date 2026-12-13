@@ -1,17 +1,21 @@
-// הפרופיל: מדדים מתוך המסלול המלא של האתגר (החלטות 12, 13, 34, 42–48).
+// הפרופיל: מדדים מתוך המסלול המלא של האתגר (החלטות 12, 13, 34, 42–48, 50).
 // פונקציה טהורה — בלי React. הטקסטים נבנים מהתוצאה ב-texts.ts.
 import { SLOT_COUNT, type AcceptedSolution, type Attempt, type ChallengeResult } from '../challenge/state';
 import type { HintId } from '../challenge/hints';
 import { FAMILIES, getFamily, getGroup, getLevel, type FamilyId, type GroupId, type LevelId } from '../engine/families';
 import { IDEA_OF, type IdeaId } from './ideas';
 
-export type ArchetypeId = 'mathematician' | 'logician' | 'architect' | 'pathfinder' | 'explorer';
+/** conductor — "המנצח": כל הפתרונות הגיעו בעבודה משותפת עם AI (החלטה 50). */
+export type ArchetypeId = 'mathematician' | 'logician' | 'architect' | 'pathfinder' | 'explorer' | 'conductor';
 export type BadgeId = 'breakthrough' | 'brave' | 'ai' | 'independent' | 'persistent' | 'transfer';
 /** jumper — קפץ בין קבוצות; digger — התעקש בתוך קבוצה; mixed — גם וגם; single — אין מספיק צעדים. */
 export type TransitionStyle = 'jumper' | 'digger' | 'mixed' | 'single';
 export type PaceKind = 'quick' | 'steady' | 'struggle';
-/** רמה במשבצת: רמת חשיבה, 'words' לפתרון במילים (לא נמדד ברמה, החלטה 48), או null אם לא נפתרה. */
-export type SlotLevel = LevelId | 'words' | null;
+/**
+ * רמה במשבצת: רמת חשיבה, 'words' לפתרון במילים (החלטה 48), 'ai' לפתרון בעבודה עם AI (החלטה 50) —
+ * שניהם לא נמדדים ברמה — או null אם לא נפתרה.
+ */
+export type SlotLevel = LevelId | 'words' | 'ai' | null;
 
 /** פתרון מהיר: בניסיון הראשון ותוך דקה. פתרון במאבק: 2 ניסיונות פסולים ומעלה לפניו, או 3 דקות ומעלה (החלטה 42). */
 export const QUICK_MS = 60_000;
@@ -33,7 +37,7 @@ export interface SolutionInsight {
   readonly stringNote: boolean;
   readonly equivalentTo: number | null;
   readonly msFromSlotStart: number;
-  /** ניסיונות פסולים במשבצת לפני הפתרון (בלי ניסיונות AI). */
+  /** ניסיונות פסולים במשבצת לפני הפתרון (בלי ניסיונות שהוחלפו). */
   readonly failuresBefore: number;
   readonly hintsBefore: readonly HintId[];
   /** נמצא אחרי שנחשף רמז במשבצת. */
@@ -48,6 +52,8 @@ export interface SolutionInsight {
   readonly words: string | null;
   /** described — כל המספרים הגיעו מהטקסט; skeleton — המשתמש השלים מספרים בשלד (החלטה 49). */
   readonly wordsMode: 'described' | 'skeleton' | null;
+  /** פתרון בעבודה משותפת עם AI 🤖 (החלטה 50). */
+  readonly aiDeclared: boolean;
 }
 
 export interface GaveUp {
@@ -80,20 +86,22 @@ export interface Profile {
   /** רעיון אחד בשני כלים ומעלה — סימן להכללה (החלטה 46). */
   readonly ideaTransfers: readonly IdeaTransfer[];
   readonly persistence: {
+    /** בלי ניסיונות שהוחלפו ("אני רוצה להחליף פתרון" — בלי קנס, החלטה 50). */
     readonly attempts: number;
     readonly similar: number;
-    /** ניסיונות שנפסלו: לא עובד, תחביר, אסור, תנאי מוסווה, חסום (בלי "דומה מדי" ובלי AI). */
+    /** ניסיונות שנפסלו: לא עובד, תחביר, אסור, תנאי מוסווה, חסום (בלי "דומה מדי"). */
     readonly rejected: number;
     readonly disguised: number;
-    readonly ai: number;
+    /** ניסיונות שהמשתמש בחר להחליף אחרי שאלת ההדבקה. */
+    readonly withdrawn: number;
     readonly hints: number;
     readonly gaveUp: GaveUp | null;
   };
-  /** רק פתרונות בקוד (החלטה 48). */
+  /** רק פתרונות בקוד, בלי עבודה עם AI (החלטות 48, 50). */
   readonly peakLevel: LevelId | null;
   /** לכל אחת מ-4 המשבצות. */
   readonly levelPath: readonly SlotLevel[];
-  /** רק פתרונות בקוד (החלטה 48). */
+  /** רק פתרונות בקוד, בלי עבודה עם AI (החלטות 48, 50). */
   readonly independence: {
     readonly alone: number;
     readonly total: number;
@@ -115,6 +123,8 @@ export interface Profile {
   readonly solutions: readonly SolutionInsight[];
   /** כמה משבצות מולאו במילים (החלטה 48). */
   readonly wordsCount: number;
+  /** עבודה עם AI (החלטה 50): משבצות שמולאו כך, וניסיונות שהמשתמש הצהיר עליהם "כתבתי בעצמי". */
+  readonly ai: { readonly solutions: number; readonly declaredAttempts: number; readonly selfDeclared: number };
   /** ניסיונות במילים שהכיוון שלהם זוהה אבל המספרים לא עבדו (החלטה 49). */
   readonly wordsWrongParams: number;
   /** "רעיונות שלא הגיעו לקוד": הסברים שלא הפכו לפתרון (החלטות 47, 48). */
@@ -143,8 +153,8 @@ function hintGroup(id: HintId): GroupId {
   return id.split('-')[0] as GroupId;
 }
 
-function isAiAttempt(a: Attempt): boolean {
-  return a.verdict.kind === 'ai' || a.paste || a.inhumanSpeed;
+function isWithdrawn(a: Attempt): boolean {
+  return a.verdict.kind === 'withdrawn';
 }
 
 function paceOf(ms: number, failures: number): PaceKind {
@@ -156,7 +166,7 @@ function paceOf(ms: number, failures: number): PaceKind {
 function insight(sol: AcceptedSolution, history: readonly Attempt[]): SolutionInsight {
   const inSlot = history.filter((a) => a.slot === sol.slot);
   const acceptedAttempt = inSlot.find((a) => a.verdict.kind === 'accepted');
-  const failuresBefore = inSlot.filter((a) => a.verdict.kind !== 'accepted' && !isAiAttempt(a)).length;
+  const failuresBefore = inSlot.filter((a) => a.verdict.kind !== 'accepted' && !isWithdrawn(a)).length;
   const levelRank = getLevel(sol.level).rank;
   return {
     slot: sol.slot,
@@ -179,6 +189,7 @@ function insight(sol: AcceptedSolution, history: readonly Attempt[]): SolutionIn
     viaWords: sol.viaWords === true,
     words: sol.words ?? null,
     wordsMode: !sol.viaWords ? null : Object.keys(sol.wordsParams?.filled ?? {}).length > 0 ? 'skeleton' : 'described',
+    aiDeclared: sol.aiDeclared === true,
   };
 }
 
@@ -205,7 +216,7 @@ function gaveUpOf(result: ChallengeResult): GaveUp | null {
   const solved = result.solutions.length;
   if (solved >= SLOT_COUNT) return null;
   const slot = solved;
-  const inSlot = result.history.filter((a) => a.slot === slot);
+  const inSlot = result.history.filter((a) => a.slot === slot && !isWithdrawn(a));
   // המשבצת נפתחה ברגע שהקודמת התקבלה.
   const opened = slot === 0
     ? 0
@@ -236,17 +247,22 @@ function distinct<T>(items: readonly T[]): T[] {
 
 export function buildProfile(result: ChallengeResult): Profile {
   const solutions = result.solutions.map((s) => insight(s, result.history));
-  const coded = solutions.filter((s) => !s.viaWords);
+  // "בקוד" = נכתב בקוד על ידי המשתמש: בלי פתרונות במילים ובלי עבודה עם AI (החלטות 48, 50).
+  const coded = solutions.filter((s) => !s.viaWords && !s.aiDeclared);
+  // הארכיטיפ והאינסטינקט מספרים על החשיבה של המשתמש — בלי פתרונות שהוצהרו כ-AI.
+  const own = solutions.filter((s) => !s.aiDeclared);
   const history = result.history;
   const count = (kind: string) => history.filter((a) => a.verdict.kind === kind).length;
 
-  const first = solutions[0];
-  const firstCore = solutions.find((s) => getGroup(s.group).isCore);
+  const first = own[0];
+  const firstCore = own.find((s) => getGroup(s.group).isCore);
   const archetype: ArchetypeId = firstCore
     ? ARCHETYPE_BY_GROUP[firstCore.group]
     : first
       ? 'pathfinder'
-      : 'explorer';
+      : solutions.length > 0
+        ? 'conductor'
+        : 'explorer';
 
   const coreGroups = distinct(solutions.filter((s) => getGroup(s.group).isCore).map((s) => s.group));
   const families = distinct(solutions.filter((s) => s.family !== 'breakthrough').map((s) => s.family));
@@ -254,7 +270,7 @@ export function buildProfile(result: ChallengeResult): Profile {
   const ideaTransfers = ideaTransfersOf(solutions);
 
   const hints = result.hintsBySlot.reduce((sum, h) => sum + h.length, 0);
-  const aiCount = history.filter(isAiAttempt).length;
+  const aiDeclaredAttempts = history.filter((a) => a.aiDeclared).length;
   const disguised = count('disguised');
 
   const peak = coded.reduce<LevelId | null>(
@@ -263,7 +279,7 @@ export function buildProfile(result: ChallengeResult): Profile {
   );
   const levelPath = Array.from({ length: SLOT_COUNT }, (_, i): SlotLevel => {
     const s = solutions.find((x) => x.slot === i);
-    return s ? (s.viaWords ? 'words' : s.level) : null;
+    return s ? (s.aiDeclared ? 'ai' : s.viaWords ? 'words' : s.level) : null;
   });
 
   const alone = coded.filter((s) => !s.aided);
@@ -280,8 +296,9 @@ export function buildProfile(result: ChallengeResult): Profile {
   const badges: BadgeId[] = [];
   if (solutions.some((s) => s.group === 'break')) badges.push('breakthrough');
   if (disguised > 0) badges.push('brave');
-  if (aiCount > 0) badges.push('ai');
-  if (coded.length >= 2 && hints === 0) badges.push('independent');
+  // 🤖 "עבודה עם AI" — רק למי שבחר "כן, השתמשתי ב-AI" (החלטה 50).
+  if (aiDeclaredAttempts > 0) badges.push('ai');
+  if (coded.length >= 2 && hints === 0 && own.length === solutions.length) badges.push('independent');
   if (solutions.some((s) => s.failuresBefore >= PERSISTENT_FAILURES)) badges.push('persistent');
   if (ideaTransfers.length > 0) badges.push('transfer');
 
@@ -295,11 +312,11 @@ export function buildProfile(result: ChallengeResult): Profile {
     ideaBreadth: { count: ideas.length, ideas },
     ideaTransfers,
     persistence: {
-      attempts: history.length,
+      attempts: history.filter((a) => !isWithdrawn(a)).length,
       similar: count('similar'),
       rejected: history.filter((a) => REJECTED_KINDS.has(a.verdict.kind)).length,
       disguised,
-      ai: aiCount,
+      withdrawn: count('withdrawn'),
       hints,
       gaveUp: gaveUpOf(result),
     },
@@ -320,7 +337,12 @@ export function buildProfile(result: ChallengeResult): Profile {
     originality: null,
     badges,
     solutions,
-    wordsCount: solutions.length - coded.length,
+    wordsCount: solutions.filter((s) => s.viaWords).length,
+    ai: {
+      solutions: solutions.filter((s) => s.aiDeclared).length,
+      declaredAttempts: aiDeclaredAttempts,
+      selfDeclared: history.filter((a) => a.selfDeclared).length,
+    },
     wordsWrongParams: history.filter((a) => a.wordsOutcome === 'wrong-params').length,
     explanations: (result.explanations ?? []).map(({ slot, text }) => ({ slot, text })),
     unusedFamilies,

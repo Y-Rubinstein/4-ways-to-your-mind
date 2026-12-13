@@ -1,8 +1,8 @@
 import { analyze, type Verdict } from '../engine/analyze';
 import { syncExecutor } from '../engine/execute';
 import {
-  activeSlot, createChallenge, finishChallenge, previousForEngine, recordAttempt, revealHint, triedGroups,
-  aiVerdict, type ChallengeState,
+  NUDGE_MS, activeSlot, checkNudge, createChallenge, dismissNudge, finishChallenge, ownCode, previousForEngine,
+  recordAttempt, revealHint, triedGroups, withdrawnVerdict, type ChallengeState,
 } from './state';
 
 async function attempt(state: ChallengeState, slot: number, code: string, now: number) {
@@ -34,7 +34,7 @@ describe('החלטה 1: משבצות נפתחות ברצף', () => {
 
   test('ניסיון במשבצת נעולה מתעלם', () => {
     const s = createChallenge('n', 0);
-    const next = recordAttempt(s, { slot: 2, code: 'x', verdict: aiVerdict(), paste: true, inhumanSpeed: false }, 10);
+    const next = recordAttempt(s, { slot: 2, code: 'x', verdict: withdrawnVerdict(), paste: true, inhumanSpeed: false }, 10);
     expect(next).toBe(s);
   });
 
@@ -54,7 +54,7 @@ describe('החלטה 34: היסטוריית ניסיונות מלאה', () => {
     let s = createChallenge('n', 1000);
     s = revealHint(s, 0);
     s = await attempt(s, 0, 'x => x', 4000);
-    s = recordAttempt(s, { slot: 0, code: 'x=>12-x', verdict: aiVerdict(), paste: true, inhumanSpeed: false }, 6000);
+    s = recordAttempt(s, { slot: 0, code: 'x=>12-x', verdict: withdrawnVerdict(), paste: true, inhumanSpeed: false }, 6000);
     s = await attempt(s, 0, 'x => 12 - x', 9000);
     s = await attempt(s, 1, 'x => 6 + (6 - x)', 12000);
 
@@ -64,12 +64,13 @@ describe('החלטה 34: היסטוריית ניסיונות מלאה', () => {
       paste: false, inhumanSpeed: false,
     });
     expect(s.history[0].verdict.kind).toBe('broken');
-    expect(s.history[1]).toMatchObject({ verdict: { kind: 'ai' }, paste: true });
+    expect(s.history[1]).toMatchObject({ verdict: { kind: 'withdrawn' }, paste: true });
     expect(s.history[2].verdict.kind).toBe('accepted');
     // משבצת 2 נפתחה ב-9000
     expect(s.history[3]).toMatchObject({ slot: 1, msFromSlotStart: 3000, msFromStart: 11000, hintsBefore: [] });
     expect(s.history[3].verdict.kind).toBe('similar');
-    expect(s.accepted[0]).toMatchObject({ attempts: 3, msFromSlotStart: 8000, hintsBefore: ['math-1'] });
+    // החלטה 50: ניסיון שהוחלף לא נספר בניסיונות (בלי קנס).
+    expect(s.accepted[0]).toMatchObject({ attempts: 2, msFromSlotStart: 8000, hintsBefore: ['math-1'] });
   });
 
   test('ChallengeResult: כינוי, פתרונות, היסטוריה, משך, רמזים, וסיום מוקדם', async () => {
@@ -117,5 +118,90 @@ describe('סולם רמזים במצב', () => {
     expect(triedGroups(s)).toEqual(new Set(['bool', 'math']));
     s = revealHint(s, 2);
     expect(s.slots[2].hints).toEqual(['struct-1']);
+  });
+});
+
+describe('החלטה 50: התשובה לשאלת ההדבקה נשמרת בניסיון', () => {
+  test('"כן, השתמשתי ב-AI" — aiDeclared בניסיון ובפתרון', async () => {
+    const s0 = createChallenge('n', 0);
+    const verdict = await analyze('x => 12 - x', [], syncExecutor);
+    const s = recordAttempt(s0, { slot: 0, code: 'x => 12 - x', verdict, paste: true, inhumanSpeed: false, declared: 'ai' }, 10);
+    expect(s.history[0]).toMatchObject({ aiDeclared: true, selfDeclared: false, paste: true });
+    expect(s.accepted[0].aiDeclared).toBe(true);
+  });
+
+  test('"לא, כתבתי בעצמי" — selfDeclared, עם הדגלים שזוהו', async () => {
+    const verdict = await analyze('x => 12 - x', [], syncExecutor);
+    const s = recordAttempt(
+      createChallenge('n', 0),
+      { slot: 0, code: 'x => 12 - x', verdict, paste: false, inhumanSpeed: true, declared: 'self' },
+      10,
+    );
+    expect(s.history[0]).toMatchObject({ aiDeclared: false, selfDeclared: true, inhumanSpeed: true });
+    expect(s.accepted[0].aiDeclared).toBe(false);
+  });
+
+  test('ownCode: בלי ניסיונות שהוחלפו ובלי קוד שהוצהר כ-AI (סקירה, ממצא 1)', async () => {
+    let s = createChallenge('n', 0);
+    s = recordAttempt(s, { slot: 0, code: 'PASTED', verdict: withdrawnVerdict(), paste: true, inhumanSpeed: false }, 1);
+    const broken = await analyze('x => x', [], syncExecutor);
+    s = recordAttempt(s, { slot: 0, code: 'FROM_AI', verdict: broken, paste: true, inhumanSpeed: false, declared: 'ai' }, 2);
+    s = recordAttempt(s, { slot: 0, code: 'MINE', verdict: broken, paste: true, inhumanSpeed: false, declared: 'self' }, 3);
+    expect(ownCode(s)).toBe('MINE');
+  });
+});
+
+describe('סקירה, ממצא 4: הרמזים נלקחים ברגע הלחיצה', () => {
+  test('hintsBefore מהקלט גובר על הרמזים שנחשפו בינתיים', async () => {
+    let s = createChallenge('n', 0);
+    const verdict = await analyze('x => 12 - x', [], syncExecutor);
+    s = revealHint(s, 0); // נחשף אחרי הלחיצה, בזמן הבדיקה
+    s = recordAttempt(s, { slot: 0, code: 'x => 12 - x', verdict, paste: false, inhumanSpeed: false, hintsBefore: [] }, 10);
+    expect(s.history[0].hintsBefore).toEqual([]);
+    expect(s.accepted[0].hintsBefore).toEqual([]);
+  });
+});
+
+describe('החלטה 51: ההצעה למי שנתקע', () => {
+  test('אחרי 3 ניסיונות כושלים — פעם אחת, ונרשמת', async () => {
+    let s = createChallenge('n', 0);
+    s = await attempt(s, 0, 'x => x', 1000);
+    s = await attempt(s, 0, 'x => x + 1', 2000);
+    expect(checkNudge(s, 2000)).toBe(s);
+    s = await attempt(s, 0, 'x => x + 2', 3000);
+    s = checkNudge(s, 3000);
+    expect(s.slots[0].nudge).toBe('shown');
+    expect(s.nudges).toEqual([{ slot: 0, reason: 'failures', msFromSlotStart: 3000, msFromStart: 3000, dismissed: false }]);
+    s = await attempt(s, 0, 'x => x + 3', 4000);
+    expect(s.history[3].nudgeShown).toBe(true);
+    expect(s.history[0].nudgeShown).toBe(false);
+    expect(checkNudge(s, 5000).nudges).toHaveLength(1);
+  });
+
+  test('ניסיון שהוחלף לא נספר ככישלון', () => {
+    let s = createChallenge('n', 0);
+    for (let i = 0; i < 3; i += 1) {
+      s = recordAttempt(s, { slot: 0, code: 'c', verdict: withdrawnVerdict(), paste: true, inhumanSpeed: false }, i);
+    }
+    expect(checkNudge(s, 10).slots[0].nudge).toBe('none');
+  });
+
+  test('אחרי 4 דקות בלי פתרון, לפי זמן הפתיחה של המשבצת', async () => {
+    let s = createChallenge('n', 0);
+    s = await attempt(s, 0, 'x => 12 - x', 60_000); // משבצת 2 נפתחת בדקה הראשונה
+    expect(checkNudge(s, 60_000 + NUDGE_MS - 1)).toBe(s);
+    s = checkNudge(s, 60_000 + NUDGE_MS);
+    expect(s.slots[1].nudge).toBe('shown');
+    expect(s.nudges[0]).toMatchObject({ slot: 1, reason: 'time', msFromSlotStart: NUDGE_MS });
+  });
+
+  test('סגירה: לא חוזרת, ונרשמת ב-ChallengeResult', () => {
+    let s = checkNudge(createChallenge('n', 0), NUDGE_MS);
+    s = dismissNudge(s, 0);
+    expect(s.slots[0].nudge).toBe('dismissed');
+    expect(checkNudge(s, NUDGE_MS * 2)).toBe(s);
+    expect(finishChallenge(s, NUDGE_MS * 2).nudges).toEqual([
+      { slot: 0, reason: 'time', msFromSlotStart: NUDGE_MS, msFromStart: NUDGE_MS, dismissed: true },
+    ]);
   });
 });

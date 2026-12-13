@@ -12,6 +12,8 @@ export interface EditorProps {
   /** Ctrl/Cmd+Enter. */
   readonly onSubmit?: () => void;
   readonly label: string;
+  /** כשהמספר עולה (וגדול מ-0) העורך מקבל פוקוס — גם כשהוא נטען (סקירה, ממצא 9). */
+  readonly focusToken?: number;
 }
 
 export interface ChallengeEnv {

@@ -1,21 +1,27 @@
-// מצב האתגר והיסטוריית הניסיונות (החלטות 1, 34).
+// מצב האתגר והיסטוריית הניסיונות (החלטות 1, 34, 50, 51).
 // פונקציות טהורות: כל פעולה מקבלת מצב וזמן, ומחזירה מצב חדש. React רק מחזיק את המצב.
 import type { Accepted, Verdict } from '../engine/analyze';
 import { getFamily, type FamilyId, type GroupId, type LevelId } from '../engine/families';
 import type { Fingerprint } from '../engine/fingerprint';
 import { nextHint, type HintId } from './hints';
+import type { Declaration } from './integrity';
 import { UI_TEXTS } from './texts';
 import { MAX_WORD_SLOTS } from './words';
 
 export const SLOT_COUNT = 4;
 
-/** פסילה בגלל הדבקה או קצב לא אנושי (החלטה 4). לא מגיע מהמנוע — הקוד לא נבדק בכלל. */
-export interface AiVerdict {
-  readonly kind: 'ai';
+/**
+ * "אני רוצה להחליף פתרון" אחרי שאלת ההדבקה (החלטה 50). לא מגיע מהמנוע — הקוד לא נבדק,
+ * הטיוטה מתנקה, ואין קנס.
+ */
+export interface WithdrawnVerdict {
+  readonly kind: 'withdrawn';
   readonly message: string;
 }
 
-export type AttemptVerdict = Verdict | AiVerdict;
+export type AttemptVerdict = Verdict | WithdrawnVerdict;
+
+export type { Declaration };
 
 export interface Attempt {
   /** 0–3. */
@@ -26,10 +32,16 @@ export interface Attempt {
   readonly msFromSlotStart: number;
   /** אלפיות שנייה מתחילת האתגר. */
   readonly msFromStart: number;
-  /** הרמזים שנחשפו במשבצת הזו לפני הניסיון. */
+  /** הרמזים שנחשפו במשבצת הזו לפני הלחיצה על "בדיקה". */
   readonly hintsBefore: readonly HintId[];
   readonly paste: boolean;
   readonly inhumanSpeed: boolean;
+  /** המשתמש ענה "כן, השתמשתי ב-AI" (החלטה 50). */
+  readonly aiDeclared: boolean;
+  /** המשתמש ענה "לא, כתבתי בעצמי" (החלטה 50). לא מוריד ניקוד. */
+  readonly selfDeclared: boolean;
+  /** ההצעה למי שנתקע כבר הוצגה במשבצת לפני הניסיון (החלטה 51). */
+  readonly nudgeShown: boolean;
   /** הניסיון נבנה מהסבר במילים שהמשתמש אישר (החלטות 48, 49). `code` הוא הקוד שנבנה מהתבנית. */
   readonly viaWords: boolean;
   /** ההסבר המקורי, אם viaWords. */
@@ -66,12 +78,14 @@ export interface AcceptedSolution {
   readonly equivalentTo: number | null;
   readonly msFromSlotStart: number;
   readonly hintsBefore: readonly HintId[];
-  /** כמה ניסיונות היו במשבצת עד שהתקבל (כולל המתקבל). */
+  /** כמה ניסיונות היו במשבצת עד שהתקבל (כולל המתקבל, בלי ניסיונות שהוחלפו). */
   readonly attempts: number;
   /** פתרון במילים (החלטה 48): נספר ברוחב, לא ברמה ולא בעצמאות. */
   readonly viaWords: boolean;
   readonly words: string | null;
   readonly wordsParams: WordsParams | null;
+  /** פתרון בעבודה משותפת עם AI 🤖 (החלטה 50): נספר ברוחב, לא ברמה ולא בעצמאות. */
+  readonly aiDeclared: boolean;
 }
 
 /** הסבר במילים שלא הפך לפתרון: אין התאמה, או שהמשתמש דחה את ההצעה (החלטות 47, 48). */
@@ -83,6 +97,21 @@ export interface Explanation {
   readonly hintsBefore: readonly HintId[];
 }
 
+/** ההצעה למי שנתקע (החלטה 51): אחרי 3 ניסיונות כושלים במשבצת, או 4 דקות בלי פתרון. */
+export const NUDGE_FAILURES = 3;
+export const NUDGE_MS = 240_000;
+
+export type NudgeReason = 'failures' | 'time';
+
+export interface Nudge {
+  readonly slot: number;
+  readonly reason: NudgeReason;
+  readonly msFromSlotStart: number;
+  readonly msFromStart: number;
+  /** המשתמש סגר את ההצעה. */
+  readonly dismissed: boolean;
+}
+
 export type SlotStatus = 'locked' | 'active' | 'done';
 
 export interface SlotState {
@@ -90,6 +119,8 @@ export interface SlotState {
   readonly openedAt: number | null;
   readonly hints: readonly HintId[];
   readonly lastVerdict: AttemptVerdict | null;
+  /** ההצעה למי שנתקע: לא הוצגה, מוצגת, או נסגרה. מוצגת פעם אחת לכל משבצת. */
+  readonly nudge: 'none' | 'shown' | 'dismissed';
 }
 
 export interface ChallengeState {
@@ -99,6 +130,7 @@ export interface ChallengeState {
   readonly accepted: readonly AcceptedSolution[];
   readonly history: readonly Attempt[];
   readonly explanations: readonly Explanation[];
+  readonly nudges: readonly Nudge[];
 }
 
 /** מה שעובר לשלב 3 (הפרופיל). */
@@ -115,6 +147,8 @@ export interface ChallengeResult {
   readonly hintsBySlot: readonly (readonly HintId[])[];
   /** הסברים במילים, לפי הסדר שבו נכתבו (החלטה 47). */
   readonly explanations: readonly Explanation[];
+  /** ההצעות למי שנתקע שהוצגו (החלטה 51). */
+  readonly nudges: readonly Nudge[];
 }
 
 export function createChallenge(nickname: string, now: number): ChallengeState {
@@ -126,10 +160,12 @@ export function createChallenge(nickname: string, now: number): ChallengeState {
       openedAt: i === 0 ? now : null,
       hints: [],
       lastVerdict: null,
+      nudge: 'none',
     })),
     accepted: [],
     history: [],
     explanations: [],
+    nudges: [],
   };
 }
 
@@ -167,6 +203,13 @@ export interface AttemptInput {
   readonly viaWords?: boolean;
   readonly words?: string;
   readonly wordsParams?: WordsParams;
+  /** התשובה לשאלת ההדבקה (החלטה 50). */
+  readonly declared?: Declaration;
+  /**
+   * הרמזים שנחשפו ברגע הלחיצה על "בדיקה" (סקירה, ממצא 4). בלי — הרמזים של המשבצת עכשיו.
+   * הזמן של הניסיון הוא ה-now שמועבר ל-recordAttempt, ולכן גם הוא נלקח ברגע הלחיצה.
+   */
+  readonly hintsBefore?: readonly HintId[];
 }
 
 /** כמה משבצות כבר מולאו במילים (החלטה 48: עד MAX_WORD_SLOTS). */
@@ -182,15 +225,20 @@ export function recordAttempt(state: ChallengeState, input: AttemptInput, now: n
   if (viaWords && wordSlotsUsed(state) >= MAX_WORD_SLOTS) return state;
 
   const msFromSlotStart = now - (slot.openedAt ?? now);
+  const hintsBefore = input.hintsBefore ?? slot.hints;
+  const aiDeclared = input.declared === 'ai';
   const attempt: Attempt = {
     slot: input.slot,
     code: input.code,
     verdict: input.verdict,
     msFromSlotStart,
     msFromStart: now - state.startedAt,
-    hintsBefore: slot.hints,
+    hintsBefore,
     paste: input.paste,
     inhumanSpeed: input.inhumanSpeed,
+    aiDeclared,
+    selfDeclared: input.declared === 'self',
+    nudgeShown: slot.nudge !== 'none',
     viaWords,
     words: viaWords ? (input.words ?? null) : null,
     wordsOutcome: viaWords ? wordsOutcomeOf(input.verdict) : null,
@@ -214,11 +262,12 @@ export function recordAttempt(state: ChallengeState, input: AttemptInput, now: n
     stringNote: verdict.stringNote,
     equivalentTo: verdict.equivalentTo,
     msFromSlotStart,
-    hintsBefore: slot.hints,
-    attempts: history.filter((a) => a.slot === input.slot).length,
+    hintsBefore,
+    attempts: history.filter((a) => a.slot === input.slot && a.verdict.kind !== 'withdrawn').length,
     viaWords,
     words: attempt.words,
     wordsParams: attempt.wordsParams,
+    aiDeclared,
   };
   let slots = replaceSlot(state.slots, input.slot, { ...slot, status: 'done', lastVerdict: verdict });
   const next = input.slot + 1;
@@ -252,8 +301,59 @@ export function recordExplanation(state: ChallengeState, slotIndex: number, text
   return { ...state, explanations: [...state.explanations, explanation] };
 }
 
-export function aiVerdict(): AiVerdict {
-  return { kind: 'ai', message: UI_TEXTS.ai };
+export function withdrawnVerdict(): WithdrawnVerdict {
+  return { kind: 'withdrawn', message: UI_TEXTS.withdrawn };
+}
+
+/** קוד שהמשתמש הגיש כשלו: בלי ניסיונות שהוחלפו ובלי קוד שהוצהר כ-AI (סקירה, ממצא 1). */
+export function ownCode(state: ChallengeState): string {
+  return state.history
+    .filter((a) => a.verdict.kind !== 'withdrawn' && !a.aiDeclared)
+    .map((a) => a.code)
+    .join('\n');
+}
+
+/** למה להציג עכשיו את ההצעה למי שנתקע, או null (החלטה 51). */
+export function nudgeReason(state: ChallengeState, slotIndex: number, now: number): NudgeReason | null {
+  const slot = state.slots[slotIndex];
+  if (!slot || slot.status !== 'active' || slot.nudge !== 'none') return null;
+  // המשבצת פעילה, ולכן כל ניסיון בה נכשל. ניסיון שהוחלף אינו כישלון.
+  const failures = state.history.filter((a) => a.slot === slotIndex && a.verdict.kind !== 'withdrawn').length;
+  if (failures >= NUDGE_FAILURES) return 'failures';
+  if (slot.openedAt !== null && now - slot.openedAt >= NUDGE_MS) return 'time';
+  return null;
+}
+
+/** מציג את ההצעה במשבצת הפעילה אם הגיע הזמן. אחרת מחזיר את אותו מצב. */
+export function checkNudge(state: ChallengeState, now: number): ChallengeState {
+  const index = activeSlot(state);
+  if (index === null) return state;
+  const reason = nudgeReason(state, index, now);
+  if (!reason) return state;
+  const slot = state.slots[index];
+  const nudge: Nudge = {
+    slot: index,
+    reason,
+    msFromSlotStart: now - (slot.openedAt ?? now),
+    msFromStart: now - state.startedAt,
+    dismissed: false,
+  };
+  return {
+    ...state,
+    slots: replaceSlot(state.slots, index, { ...slot, nudge: 'shown' }),
+    nudges: [...state.nudges, nudge],
+  };
+}
+
+/** המשתמש סגר את ההצעה. היא לא תחזור באותה משבצת. */
+export function dismissNudge(state: ChallengeState, slotIndex: number): ChallengeState {
+  const slot = state.slots[slotIndex];
+  if (!slot || slot.nudge !== 'shown') return state;
+  return {
+    ...state,
+    slots: replaceSlot(state.slots, slotIndex, { ...slot, nudge: 'dismissed' }),
+    nudges: state.nudges.map((n) => (n.slot === slotIndex ? { ...n, dismissed: true } : n)),
+  };
 }
 
 export function finishChallenge(state: ChallengeState, now: number): ChallengeResult {
@@ -267,5 +367,6 @@ export function finishChallenge(state: ChallengeState, now: number): ChallengeRe
     history: state.history,
     hintsBySlot: state.slots.map((s) => s.hints),
     explanations: state.explanations,
+    nudges: state.nudges,
   };
 }

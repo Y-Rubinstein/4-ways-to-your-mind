@@ -47,6 +47,8 @@ function LevelPath({ profile }: { profile: Profile }) {
             <span className="mono level-path-n">{T.way(i + 1)}</span>
             {level === 'words' ? (
               <span className="level-path-none">{T.byWords}</span>
+            ) : level === 'ai' ? (
+              <span className="level-path-none">{T.byAi}</span>
             ) : level ? (
               <LevelMeter level={level} />
             ) : (
@@ -56,6 +58,7 @@ function LevelPath({ profile }: { profile: Profile }) {
         ))}
       </ol>
       {profile.wordsCount > 0 && <p className="muted metric-note">{T.wordsNote}</p>}
+      {profile.ai.solutions > 0 && <p className="muted metric-note">{T.aiNote}</p>}
     </Metric>
   );
 }
@@ -88,7 +91,7 @@ function Independence({ profile }: { profile: Profile }) {
       {total > 0 ? (
         <>
           <ul className="independence" aria-label={T.independenceOf(alone, total)}>
-            {profile.solutions.filter((s) => !s.viaWords).map((s) => (
+            {profile.solutions.filter((s) => !s.viaWords && !s.aiDeclared).map((s) => (
               <li key={s.slot} className={s.aided ? 'aided' : 'alone'}>
                 <span className="mono">{s.slot + 1}</span> {s.aided ? T.aided : T.alone}
               </li>
@@ -175,7 +178,7 @@ export function ProfileScreen({ result, onRestart }: { result: ChallengeResult; 
   const archetype = ARCHETYPES[profile.archetype];
   const sentences = describeProfile(profile);
   const gallery = galleryItems(profile.unusedFamilies);
-  const archetypeGroup = profile.solutions.find((s) => getGroup(s.group).isCore)?.group ?? profile.instinct?.group;
+  const archetypeGroup = profile.solutions.find((s) => !s.aiDeclared && getGroup(s.group).isCore)?.group ?? profile.instinct?.group;
 
   return (
     <div className="page profile">
@@ -248,7 +251,9 @@ export function ProfileScreen({ result, onRestart }: { result: ChallengeResult; 
                     {s.secondaryFamily && (
                       <span className="tag-quiet">{T.secondary(getFamily(s.secondaryFamily).name)}</span>
                     )}
-                    {s.viaWords ? (
+                    {s.aiDeclared ? (
+                      <span className="tag-quiet">{T.byAi}</span>
+                    ) : s.viaWords ? (
                       <span className="tag-quiet">{T.byWords}</span>
                     ) : (
                       <>

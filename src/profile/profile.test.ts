@@ -1,7 +1,7 @@
 import { analyze, type Verdict } from '../engine/analyze';
 import { syncExecutor } from '../engine/execute';
 import {
-  aiVerdict, createChallenge, finishChallenge, previousForEngine, recordAttempt, recordExplanation, revealHint,
+  withdrawnVerdict, createChallenge, finishChallenge, previousForEngine, recordAttempt, recordExplanation, revealHint,
   type ChallengeState,
 } from '../challenge/state';
 import { buildProfile } from './profile';
@@ -161,17 +161,74 @@ describe('החלטות 9, 12: פורץ דרך', () => {
   });
 });
 
-describe('החלטות 3, 4: ניסיון AI ותנאי מוסווה', () => {
-  test('ניסיון מודבק — תג 🤖, לא נספר כפסילה ולא כמאבק', async () => {
+async function declared(state: ChallengeState, slot: number, code: string, now: number, choice: 'ai' | 'self') {
+  const verdict = await analyze(code, previousForEngine(state), syncExecutor);
+  return recordAttempt(state, { slot, code, verdict, paste: true, inhumanSpeed: false, declared: choice }, now);
+}
+
+describe('החלטה 50: שלוש התשובות לשאלת ההדבקה — וההשפעה על הפרופיל', () => {
+  test('"אני רוצה להחליף פתרון" — בלי קנס: לא פסילה, לא מאבק, בלי תג 🤖', async () => {
     let s = createChallenge('n', 0);
-    s = recordAttempt(s, { slot: 0, code: 'const swap = (x) => 12 - x;', verdict: aiVerdict(), paste: true, inhumanSpeed: false }, 5 * SEC);
+    s = recordAttempt(s, { slot: 0, code: 'const swap = (x) => 12 - x;', verdict: withdrawnVerdict(), paste: true, inhumanSpeed: false }, 5 * SEC);
     s = await attempt(s, 0, 'x => 12 - x', 20 * SEC);
     const p = buildProfile(finishChallenge(s, 30 * SEC));
-    expect(p.badges).toContain('ai');
-    expect(p.persistence).toMatchObject({ ai: 1, rejected: 0 });
-    expect(p.solutions[0]).toMatchObject({ failuresBefore: 0, pace: 'quick' });
+    expect(p.badges).not.toContain('ai');
+    expect(p.persistence).toMatchObject({ attempts: 1, rejected: 0, withdrawn: 1 });
+    expect(p.solutions[0]).toMatchObject({ failuresBefore: 0, pace: 'quick', aiDeclared: false });
   });
 
+  test('"לא, כתבתי בעצמי" — נספר כרגיל, בלי תג 🤖 ובלי הורדה', async () => {
+    let s = createChallenge('n', 0);
+    s = await declared(s, 0, '(x) => { return 12 - x; }', 20 * SEC, 'self');
+    s = await attempt(s, 1, 'x => x ^ 2', 40 * SEC);
+    const p = buildProfile(finishChallenge(s, 50 * SEC));
+    expect(p.badges).not.toContain('ai');
+    expect(p.badges).toContain('independent');
+    expect(p.peakLevel).toBe('deep');
+    expect(p.levelPath).toEqual(['direct', 'deep', null, null]);
+    expect(p.independence).toMatchObject({ alone: 2, total: 2 });
+    expect(p.ai).toEqual({ solutions: 0, declaredAttempts: 0, selfDeclared: 1 });
+    expect(p.archetype).toBe('mathematician');
+  });
+
+  test('"כן, השתמשתי ב-AI" — נספר ברוחב, לא ברמה, במסלול ובעצמאות; תג 🤖 "עבודה עם AI"', async () => {
+    let s = createChallenge('n', 0);
+    s = await declared(s, 0, 'x => (~x & 7) | 5', 20 * SEC, 'ai'); // יצירתי — לא אמור להעלות רמה
+    s = await attempt(s, 1, 'x => 12 - x', 40 * SEC);
+    s = await declared(s, 2, 'x => ({5:7, 7:5})[x]', 60 * SEC, 'ai');
+    const p = buildProfile(finishChallenge(s, 70 * SEC));
+    expect(p.breadth).toEqual({ count: 3, groups: ['bool', 'math', 'struct'] });
+    expect(p.toolBreadth.count).toBe(3);
+    expect(p.peakLevel).toBe('direct');
+    expect(p.levelPath).toEqual(['ai', 'direct', 'ai', null]);
+    expect(p.independence).toMatchObject({ alone: 1, total: 1, creativeAlone: 0 });
+    expect(p.archetype).toBe('mathematician'); // לפי הפתרון הראשון שלו, לא של ה-AI
+    expect(p.instinct).toMatchObject({ family: 'constant-sum' });
+    expect(p.badges).toContain('ai');
+    expect(p.ai).toMatchObject({ solutions: 2, declaredAttempts: 2 });
+    expect(p.solutions[0]).toMatchObject({ aiDeclared: true });
+    const text = describeProfile(p).join(' ');
+    expect(text).toContain('2 מ-3 הדרכים הגיעו בעבודה משותפת עם AI — וזה סגנון בפני עצמו');
+    expect(text).toContain('הפתרון שלך ברמה');
+  });
+
+  test('כל הפתרונות 🤖 — "המנצח"', async () => {
+    let s = createChallenge('n', 0);
+    s = await declared(s, 0, 'x => 12 - x', 20 * SEC, 'ai');
+    s = await declared(s, 1, 'x => x ^ 2', 40 * SEC, 'ai');
+    const p = buildProfile(finishChallenge(s, 50 * SEC));
+    expect(p.archetype).toBe('conductor');
+    expect(p.peakLevel).toBeNull();
+    expect(p.independence.score).toBeNull();
+    expect(p.badges).not.toContain('independent');
+    expect(p.breadth.count).toBe(2);
+    const text = describeProfile(p).join(' ');
+    expect(text).toContain('ניצחת על התזמורת');
+    expect(text).toContain('כל 2 הדרכים שלך הגיעו בעבודה משותפת עם AI');
+  });
+});
+
+describe('החלטה 3: תנאי מוסווה', () => {
   test('תנאי מוסווה — תג 🦁 ונספר בפסילות', async () => {
     let s = createChallenge('n', 0);
     s = await attempt(s, 0, 'x => x - 5 ? 5 : 7', 10 * SEC);

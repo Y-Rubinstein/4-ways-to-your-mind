@@ -4,7 +4,7 @@ import { continuesIdea } from '../profile/ideas';
 import type { AttemptVerdict } from './state';
 import { UI_TEXTS } from './texts';
 
-export type FeedbackTone = 'new' | 'wow' | 'warn' | 'bad' | 'brave' | 'ai';
+export type FeedbackTone = 'new' | 'wow' | 'warn' | 'bad' | 'brave' | 'quiet';
 
 export interface FeedbackView {
   readonly tone: FeedbackTone;
@@ -15,8 +15,13 @@ export interface FeedbackView {
 
 /**
  * @param previousFamilies משפחות הפתרונות שהתקבלו לפני הפתרון הזה — כדי לזהות "אותו רעיון, כלי אחר" (החלטה 46).
+ * @param aiDeclared הפתרון הוצהר כעבודה משותפת עם AI (החלטה 50).
  */
-export function describeVerdict(verdict: AttemptVerdict, previousFamilies: readonly FamilyId[] = []): FeedbackView {
+export function describeVerdict(
+  verdict: AttemptVerdict,
+  previousFamilies: readonly FamilyId[] = [],
+  aiDeclared = false,
+): FeedbackView {
   const t = UI_TEXTS.titles;
   switch (verdict.kind) {
     case 'accepted': {
@@ -26,6 +31,7 @@ export function describeVerdict(verdict: AttemptVerdict, previousFamilies: reado
       if (continuesIdea(verdict.family, previousFamilies)) notes.push(UI_TEXTS.sameIdea);
       if (verdict.equivalentTo !== null) notes.push(UI_TEXTS.equivalent(verdict.equivalentTo + 1));
       if (verdict.stringNote) notes.push(UI_TEXTS.stringNote);
+      if (aiDeclared) notes.push(UI_TEXTS.aiDeclaredNote);
       if (family.isBreakthrough) return { tone: 'wow', title: t.wow, message: '', notes };
       const message = verdict.isNewGroup
         ? UI_TEXTS.newGroup(group.name)
@@ -44,7 +50,12 @@ export function describeVerdict(verdict: AttemptVerdict, previousFamilies: reado
       return { tone: 'bad', title: t.banned, message: verdict.message, notes: [] };
     case 'disguised':
       return { tone: 'brave', title: t.disguised, message: verdict.message, notes: [] };
-    case 'ai':
-      return { tone: 'ai', title: verdict.message, message: UI_TEXTS.aiDetail, notes: [] };
+    case 'withdrawn':
+      return { tone: 'quiet', title: UI_TEXTS.withdrawnTitle, message: verdict.message, notes: [] };
   }
+}
+
+/** המשוב כמשפט אחד — לאזור ההכרזות של קורא המסך. */
+export function feedbackText(view: FeedbackView): string {
+  return [view.title, view.message, ...view.notes].filter((s) => s !== '').join(' ');
 }

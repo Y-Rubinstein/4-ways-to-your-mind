@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { EditorView, minimalSetup } from 'codemirror';
 import { keymap, placeholder } from '@codemirror/view';
-import { EditorState, Prec, Annotation } from '@codemirror/state';
+import { EditorState, Prec, Annotation, Transaction } from '@codemirror/state';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { javascript } from '@codemirror/lang-javascript';
 import { tags } from '@lezer/highlight';
@@ -29,10 +29,10 @@ const theme = EditorView.theme(
   { dark: true },
 );
 
-/** מסמן שינוי שהגיע מבחוץ (למשל ניקוי אחרי חשד AI), כדי שלא ידווח כהקלדה. */
+/** מסמן שינוי שהגיע מבחוץ (למשל ניקוי אחרי "אני רוצה להחליף פתרון"), כדי שלא ידווח כהקלדה. */
 const external = Annotation.define<boolean>();
 
-export function CodeEditor({ value, onEdit, onSubmit, label }: EditorProps) {
+export function CodeEditor({ value, onEdit, onSubmit, label, focusToken = 0 }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onEdit, onSubmit });
@@ -42,9 +42,12 @@ export function CodeEditor({ value, onEdit, onSubmit, label }: EditorProps) {
     const listener = EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
       if (update.transactions.some((tr) => tr.annotation(external))) return;
+      // undo/redo אינו הקלדה (סקירה, ממצא 7). המעקב יחליט אם הוא מחזיר קטע חשוד.
+      const history = update.transactions.some((tr) => tr.isUserEvent('undo') || tr.isUserEvent('redo'));
       const changes: EditChange[] = [];
       update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-        changes.push({ inserted: inserted.toString(), removed: update.startState.doc.sliceString(fromA, toA) });
+        const change = { inserted: inserted.toString(), removed: update.startState.doc.sliceString(fromA, toA) };
+        changes.push(history ? { ...change, history: true } : change);
       });
       callbacks.current.onEdit(update.state.doc.toString(), changes);
     });
@@ -80,9 +83,17 @@ export function CodeEditor({ value, onEdit, onSubmit, label }: EditorProps) {
     if (!current) return;
     const doc = current.state.doc.toString();
     if (doc !== value) {
-      current.dispatch({ changes: { from: 0, to: doc.length, insert: value }, annotations: external.of(true) });
+      // ניקוי מבחוץ לא נכנס להיסטוריית ה-undo: Ctrl+Z לא יחזיר טיוטה שהוחלפה (סקירה, ממצא 2).
+      current.dispatch({
+        changes: { from: 0, to: doc.length, insert: value },
+        annotations: [external.of(true), Transaction.addToHistory.of(false)],
+      });
     }
   }, [value]);
+
+  useEffect(() => {
+    if (focusToken > 0) view.current?.focus();
+  }, [focusToken]);
 
   return <div ref={host} className="editor" dir="ltr" />;
 }

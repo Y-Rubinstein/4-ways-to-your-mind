@@ -1,4 +1,4 @@
-// טקסטי הפרופיל: ארכיטיפים, תגים ותבניות לתיאור המסלול (החלטות 3, 4, 12, 34, 42).
+// טקסטי הפרופיל: ארכיטיפים, תגים ותבניות לתיאור המסלול (החלטות 3, 12, 34, 42, 50).
 // הטון: חם, מכבד ומשועשע. לא שיפוטי. פעלים בעבר בגוף שני, שנכתבים אותו דבר לזכר ולנקבה.
 import { getFamily, getLevel, type GroupId } from '../engine/families';
 import { ideaOf } from './ideas';
@@ -36,6 +36,12 @@ export const ARCHETYPES: Readonly<Record<ArchetypeId, Archetype>> = {
     name: 'הסייר',
     tagline: 'הפעם הדרך עוד לא נמצאה, אבל כל ניסיון הוא סימון על המפה. האתגר מחכה לך כשתרצה לחזור.',
   },
+  conductor: {
+    emoji: '🎼',
+    name: 'המנצח',
+    tagline:
+      'לא ניגנת כל תו בעצמך — ניצחת על התזמורת. ידעת לבקש, לבחור ולהרכיב את מה שהכלים הציעו, ולהגיד את זה בגלוי. גם זו דרך לחשוב.',
+  },
 };
 
 export interface BadgeText {
@@ -57,8 +63,8 @@ export const BADGES: Readonly<Record<BadgeId, BadgeText>> = {
   },
   ai: {
     emoji: '🤖',
-    name: 'סימני AI',
-    detail: 'קוד אחד לפחות נכנס מהר מדי בשביל הקלדה. אולי זו הייתה הדבקה תמימה. בכל מקרה, הוא לא נספר.',
+    name: 'עבודה עם AI',
+    detail: 'בחרת לעבוד יחד עם AI, ואמרת את זה בגלוי. הדרכים האלה נספרות ברוחב, ולא ברמה ובעצמאות.',
   },
   independent: {
     emoji: '🧭',
@@ -110,7 +116,9 @@ export const PROFILE_TEXTS = {
   levelPath: 'מסלול הרמות',
   unsolved: 'לא נפתרה',
   byWords: '✍️ פתרון במילים',
+  byAi: '🤖 עבודה עם AI',
   wordsNote: 'פתרון במילים נספר ברוחב, אבל לא ברמה ובעצמאות.',
+  aiNote: 'דרך בעבודה עם AI נספרת ברוחב, אבל לא ברמה ובעצמאות.',
   explanationsTitle: 'רעיונות שלא הגיעו לקוד',
   explanationsSub: 'החשיבה הייתה שם. התחביר עוד לא. הנה מה שכתבת, מילה במילה:',
   independence: 'עצמאות',
@@ -189,8 +197,19 @@ function wordsSentence(p: Profile): string | null {
   return parts.length > 0 ? parts.join(' ') : null;
 }
 
+/** החלטה 50: בשקיפות ובכבוד — עבודה עם AI היא סגנון, לא רמאות. */
+function aiSentence(p: Profile): string | null {
+  const n = p.ai.solutions;
+  if (n === 0) return null;
+  const total = p.solutions.length;
+  const how = n === total
+    ? (n === 1 ? 'הדרך שלך הגיעה' : `כל ${n} הדרכים שלך הגיעו`)
+    : n === 1 ? `אחת מ-${total} הדרכים הגיעה` : `${n} מ-${total} הדרכים הגיעו`;
+  return `${how} בעבודה משותפת עם AI — וזה סגנון בפני עצמו. לכן ${n === 1 ? 'היא נספרת' : 'הן נספרות'} ברוחב, ולא ברמה ובעצמאות.`;
+}
+
 function levelSentence(p: Profile): string | null {
-  const solved = p.solutions.filter((s) => !s.viaWords).map((s) => s.level);
+  const solved = p.solutions.filter((s) => !s.viaWords && !s.aiDeclared).map((s) => s.level);
   if (solved.length === 0 || !p.peakLevel) return null;
   const peak = getLevel(p.peakLevel);
   const start = getLevel(solved[0]);
@@ -205,7 +224,7 @@ function independenceSentence(p: Profile): string | null {
   if (creativeAlone === 1) return 'את הפתרון היצירתי מצאת לבד, בלי רמז.';
   if (creativeAlone > 1) return `${creativeAlone} פתרונות יצירתיים מצאת לבד, בלי רמז.`;
   if (alone === total) return total === 1 ? 'מצאת אותו לבד, בלי רמז.' : 'כל הפתרונות שלך נמצאו בלי אף רמז.';
-  const aided = p.solutions.filter((s) => s.aided && !s.viaWords);
+  const aided = p.solutions.filter((s) => s.aided && !s.viaWords && !s.aiDeclared);
   if (aided.some((s) => s.followedHint)) return 'רמז פתח לך כיוון, ומשם המשכת בכוחות עצמך.';
   return 'ביקשת רמז, ובסוף הלכת לכיוון אחר לגמרי, משלך.';
 }
@@ -247,6 +266,7 @@ export function describeProfile(p: Profile): string[] {
     transferSentence(p),
     levelSentence(p),
     wordsSentence(p),
+    aiSentence(p),
     independenceSentence(p),
     paceSentence(p),
     persistenceSentence(p),

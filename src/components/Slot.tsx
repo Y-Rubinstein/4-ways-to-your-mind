@@ -1,5 +1,5 @@
-// משבצת אחת: נעולה, פעילה (עם עורך, בדיקה, רמזים ו"להסביר במילים") או שהתקבלה.
-import { useState } from 'react';
+// משבצת אחת: נעולה, פעילה (עם עורך, בדיקה, רמזים, שאלת ההדבקה ו"להסביר במילים") או שהתקבלה.
+import { useEffect, useRef, useState } from 'react';
 import { getFamily, getGroup, type FamilyId } from '../engine/families';
 import { describeVerdict } from '../challenge/feedback';
 import { HINTS_PER_SLOT, hintText } from '../challenge/hints';
@@ -13,16 +13,22 @@ import { LevelMeter } from './bits';
 import { useEnv } from './env';
 import type { EditChange } from '../challenge/integrity';
 
+/**
+ * המשוב הגלוי של המשבצת. בלי role="status": ההכרזה לקורא המסך עוברת באזור אחד וקבוע
+ * ב-Challenge, שלא נבנה מחדש עם התוכן (סקירה, ממצא 8).
+ */
 export function Feedback({
   verdict,
   previousFamilies = [],
+  aiDeclared = false,
 }: {
   verdict: AttemptVerdict | null;
   previousFamilies?: readonly FamilyId[];
+  aiDeclared?: boolean;
 }) {
-  const view = verdict ? describeVerdict(verdict, previousFamilies) : null;
+  const view = verdict ? describeVerdict(verdict, previousFamilies, aiDeclared) : null;
   return (
-    <div role="status" aria-live="polite" className="feedback-slot">
+    <div className="feedback-slot">
       {view && (
         <div className={`feedback ${view.tone}`}>
           <p>
@@ -64,7 +70,8 @@ interface WordsProps {
   readonly busy: boolean;
   /** האם הניסיון האחרון הסתיים בשגיאת תחביר או ב"לא עובד". */
   readonly offered: boolean;
-  readonly onSave: (text: string) => void;
+  /** ההודעה ("ההסבר נשמר") מוכרזת באזור ה-status הקבוע. */
+  readonly onSave: (text: string, message: string) => void;
   readonly onAccept: (submission: WordsSubmission) => void;
 }
 
@@ -95,7 +102,14 @@ function WordsOptionView({
         <code className="mono" dir="ltr">
           {code}
         </code>
-        <button type="button" className="btn-check" disabled={busy} onClick={() => onAccept(code, {})}>
+        <button
+          type="button"
+          className="btn-check"
+          aria-disabled={busy || undefined}
+          onClick={() => {
+            if (!busy) onAccept(code, {});
+          }}
+        >
           {UI_TEXTS.didYouMeanYes}
         </button>
       </div>
@@ -111,7 +125,7 @@ function WordsOptionView({
       className="words-option"
       onSubmit={(e) => {
         e.preventDefault();
-        if (code) onAccept(code, filled);
+        if (code && !busy) onAccept(code, filled);
       }}
     >
       <span className="tag-quiet">{name}</span>
@@ -132,7 +146,7 @@ function WordsOptionView({
           ),
         )}
       </code>
-      <button type="submit" className="btn-check" disabled={busy || code === null}>
+      <button type="submit" className="btn-check" disabled={code === null} aria-disabled={busy || undefined}>
         {UI_TEXTS.skeletonCheck}
       </button>
     </form>
@@ -149,7 +163,7 @@ function ExplainInWords({ index, wordsLeft, busy, offered, onSave, onAccept }: W
     return (
       <>
         {phase.name === 'saved' && (
-          <p className="words-saved" aria-live="polite">
+          <p className="words-saved">
             {phase.message}
           </p>
         )}
@@ -179,7 +193,7 @@ function ExplainInWords({ index, wordsLeft, busy, offered, onSave, onAccept }: W
   }
 
   const save = (message: string = UI_TEXTS.explainSaved) => {
-    onSave(text);
+    onSave(text, message);
     setPhase({ name: 'saved', message });
   };
 
@@ -259,19 +273,67 @@ function ExplainInWords({ index, wordsLeft, busy, offered, onSave, onAccept }: W
   );
 }
 
+export type AiChoice = 'ai' | 'self' | 'withdraw';
+
+/** "הקוד הגיע בבת אחת 👀 איך הוא נוצר?" — שלוש אפשרויות, בלי פסילה (החלטה 50). */
+function AiQuestion({ index, onChoice }: { index: number; onChoice: (choice: AiChoice) => void }) {
+  const first = useRef<HTMLButtonElement>(null);
+  const titleId = `ai-question-${index}`;
+  // השאלה נפתחת בעקבות לחיצה על "בדיקה" — הפוקוס עובר אליה, וקורא המסך מקריא את הכותרת.
+  useEffect(() => first.current?.focus(), []);
+  return (
+    <div className="ai-question" role="group" aria-labelledby={titleId}>
+      <p id={titleId}>
+        <b>{UI_TEXTS.aiQuestion}</b> {UI_TEXTS.aiQuestionDetail}
+      </p>
+      <div className="ai-choices">
+        <button ref={first} type="button" className="btn-hint" onClick={() => onChoice('ai')}>
+          {UI_TEXTS.aiChoiceAi} <span aria-hidden="true">🤖</span>
+        </button>
+        <button type="button" className="btn-hint" onClick={() => onChoice('self')}>
+          {UI_TEXTS.aiChoiceSelf}
+        </button>
+        <button type="button" className="btn-hint" onClick={() => onChoice('withdraw')}>
+          {UI_TEXTS.aiChoiceWithdraw}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** ההצעה למי שנתקע: שורה שקטה, בלי חלון ובלי חסימה (החלטה 51). */
+function Nudge({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <p className="nudge">
+      <span>{UI_TEXTS.nudge}</span>
+      <button type="button" className="nudge-close" aria-label={UI_TEXTS.nudgeClose} onClick={onDismiss}>
+        <span aria-hidden="true">×</span>
+      </button>
+    </p>
+  );
+}
+
 interface SlotProps {
   readonly index: number;
   readonly slot: SlotState;
   readonly solution: AcceptedSolution | undefined;
   readonly draft: string;
+  /** המשבצת לא מקבלת פעולות: בדיקה רצה, או שהשאלה על ההדבקה פתוחה. */
   readonly busy: boolean;
+  /** בדיקה רצה עכשיו ("בודקים..."). */
+  readonly checking: boolean;
+  /** השאלה "איך הקוד נוצר?" פתוחה במשבצת הזו. */
+  readonly choosing: boolean;
+  readonly focusToken: number;
   /** משפחות הפתרונות שלפני המשבצת — להערת "אותו רעיון, כלי אחר". */
   readonly previousFamilies: readonly FamilyId[];
   readonly wordsLeft: number;
   readonly onEdit: (next: string, changes: readonly EditChange[]) => void;
   readonly onCheck: () => void;
+  readonly onChoice: (choice: AiChoice) => void;
   readonly onHint: () => void;
-  readonly onSaveExplanation: (text: string) => void;
+  readonly onDismissNudge: () => void;
+  readonly onSaveExplanation: (text: string, message: string) => void;
   readonly onAcceptWords: (submission: WordsSubmission) => void;
 }
 
@@ -313,10 +375,12 @@ export function Slot(props: SlotProps) {
         <pre className="code mono" dir="ltr">
           <code>{solution.code}</code>
         </pre>
-        <Feedback verdict={slot.lastVerdict} previousFamilies={previousFamilies} />
+        <Feedback verdict={slot.lastVerdict} previousFamilies={previousFamilies} aiDeclared={solution.aiDeclared} />
         <div className="slot-foot">
           <span className="status ok mono">{UI_TEXTS.works}</span>
-          {solution.viaWords ? (
+          {solution.aiDeclared ? (
+            <span className="tag-quiet">{UI_TEXTS.aiDeclaredTag}</span>
+          ) : solution.viaWords ? (
             <span className="tag-quiet">{UI_TEXTS.byWords}</span>
           ) : (
             <LevelMeter level={solution.level} />
@@ -327,7 +391,7 @@ export function Slot(props: SlotProps) {
   }
 
   const last = slot.lastVerdict;
-  const warn = last !== null && last.kind !== 'accepted';
+  const warn = last !== null && last.kind !== 'accepted' && last.kind !== 'withdrawn';
   const hintsLeft = HINTS_PER_SLOT - slot.hints.length;
   return (
     <li className={`slot is-active${warn ? ' is-warn' : ''}`} aria-labelledby={headingId}>
@@ -339,15 +403,36 @@ export function Slot(props: SlotProps) {
           <span className="live-dot" /> עורך
         </span>
       </div>
-      <Editor value={draft} onEdit={onEdit} onSubmit={onCheck} label={UI_TEXTS.editorLabel(index + 1)} />
+      <Editor
+        value={draft}
+        onEdit={onEdit}
+        onSubmit={onCheck}
+        label={UI_TEXTS.editorLabel(index + 1)}
+        focusToken={props.focusToken}
+      />
+      {/* aria-disabled ולא disabled בזמן בדיקה: הפוקוס לא הולך לאיבוד (סקירה, ממצא 9). */}
       <div className="slot-actions">
-        <button type="button" className="btn-check" onClick={onCheck} disabled={busy || draft.trim() === ''}>
-          {busy ? UI_TEXTS.checking : UI_TEXTS.check}
+        <button
+          type="button"
+          className="btn-check"
+          onClick={onCheck}
+          disabled={draft.trim() === ''}
+          aria-disabled={busy || undefined}
+        >
+          {props.checking ? UI_TEXTS.checking : UI_TEXTS.check}
         </button>
-        <button type="button" className="btn-hint mono" onClick={onHint} disabled={hintsLeft === 0}>
+        <button
+          type="button"
+          className="btn-hint mono"
+          onClick={onHint}
+          disabled={hintsLeft === 0}
+          aria-disabled={busy || undefined}
+        >
           {UI_TEXTS.hint} <span className="hint-left">({UI_TEXTS.hintsLeft(hintsLeft)})</span>
         </button>
       </div>
+      {props.choosing && <AiQuestion index={index} onChoice={props.onChoice} />}
+      {slot.nudge === 'shown' && <Nudge onDismiss={props.onDismissNudge} />}
       {slot.hints.length > 0 && (
         <ol className="hints" aria-label="רמזים">
           {slot.hints.map((id) => (
@@ -360,7 +445,7 @@ export function Slot(props: SlotProps) {
         index={index}
         wordsLeft={props.wordsLeft}
         busy={busy}
-        offered={last !== null && (last.kind === 'syntax' || last.kind === 'broken')}
+        offered={(last !== null && (last.kind === 'syntax' || last.kind === 'broken')) || slot.nudge !== 'none'}
         onSave={props.onSaveExplanation}
         onAccept={props.onAcceptWords}
       />

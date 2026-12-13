@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
-import { syncExecutor } from './engine/execute';
+import { syncExecutor, type Executor } from './engine/execute';
 import type { ChallengeEnv } from './components/env';
+import { NUDGE_CHECK_MS } from './components/Challenge';
 import { TextareaEditor } from './components/TextareaEditor';
+import { NUDGE_MS } from './challenge/state';
 
 /** שעון מדומה: כל קריאה מתקדמת בשנייה, כך שהזמנים בהיסטוריה צפויים. */
 function testEnv(): Partial<ChallengeEnv> {
@@ -10,10 +12,27 @@ function testEnv(): Partial<ChallengeEnv> {
   return { executor: syncExecutor, Editor: TextareaEditor, now: () => (t += 1000) };
 }
 
-function start() {
-  render(<App env={testEnv()} />);
+function start(env: Partial<ChallengeEnv> = testEnv()) {
+  render(<App env={env} />);
   fireEvent.click(screen.getByRole('button', { name: /מתחילים/ }));
 }
+
+/** מריץ שמחכה עד ש-release נקרא — כדי לבדוק מה קורה בזמן שהבדיקה רצה. */
+function gatedExecutor() {
+  const waiting: (() => void)[] = [];
+  const executor: Executor = async (code, inputs) => {
+    await new Promise<void>((resolve) => waiting.push(resolve));
+    return syncExecutor(code, inputs);
+  };
+  const release = () => act(async () => {
+    while (waiting.length > 0) waiting.shift()!();
+  });
+  return { executor, release };
+}
+
+/** אזור ההכרזות הקבוע (סקירה, ממצא 8). */
+const status = () => screen.getByRole('status');
+const seq = () => status().getAttribute('data-seq');
 
 const editor = (n: number) => screen.getByRole('textbox', { name: `עורך הקוד של דרך ${n}` });
 const slot = (n: number) => screen.getByRole('listitem', { name: `דרך ${n}` });
@@ -26,11 +45,25 @@ function type(n: number, code: string) {
   }
 }
 
-async function submit(n: number, code: string, paste = false) {
-  if (paste) fireEvent.change(editor(n), { target: { value: code } });
-  else type(n, code);
+async function submit(n: number, code: string) {
+  type(n, code);
+  const before = seq();
   fireEvent.click(within(slot(n)).getByRole('button', { name: 'בדיקה' }));
-  await waitFor(() => expect(within(slot(n)).getByRole('status')).not.toBeEmptyDOMElement());
+  await waitFor(() => expect(seq()).not.toBe(before));
+}
+
+/** הדבקה: כל הקוד נכנס בבת אחת, ואז "בדיקה" — נפתחת השאלה (החלטה 50). */
+function pasteAndCheck(n: number, code: string) {
+  fireEvent.change(editor(n), { target: { value: code } });
+  fireEvent.click(within(slot(n)).getByRole('button', { name: 'בדיקה' }));
+}
+
+const question = (n: number) => within(slot(n)).queryByRole('group', { name: /הקוד הגיע בבת אחת/ });
+
+async function choose(n: number, name: RegExp) {
+  const before = seq();
+  fireEvent.click(within(question(n)!).getByRole('button', { name }));
+  await waitFor(() => expect(seq()).not.toBe(before));
 }
 
 describe('מסך פתיחה', () => {
@@ -59,17 +92,17 @@ describe('זרימה מלאה: ראשון ← דומה מדי ← משפחה א�
     start();
 
     await submit(1, 'x => 12 - x');
-    expect(within(slot(1)).getByRole('status')).toHaveTextContent('כיוון חדש!');
+    expect(status()).toHaveTextContent('כיוון חדש!');
     expect(within(slot(1)).getByText('מתמטי · סכום קבוע')).toBeInTheDocument();
     expect(within(slot(1)).getByRole('img', { name: 'רמה: ישירה' })).toBeInTheDocument();
     expect(editor(2)).toBeInTheDocument();
 
     await submit(2, 'x => 6 + (6 - x)');
-    expect(within(slot(2)).getByRole('status')).toHaveTextContent('דומה מדי לדרך 1');
+    expect(status()).toHaveTextContent('דומה מדי לדרך 1');
     expect(screen.queryByRole('textbox', { name: 'עורך הקוד של דרך 3' })).not.toBeInTheDocument();
 
     await submit(2, 'x => x ^ 2');
-    expect(within(slot(2)).getByRole('status')).toHaveTextContent('קבוצה חדשה: בוליאני');
+    expect(status()).toHaveTextContent('קבוצה חדשה: בוליאני');
     expect(within(slot(2)).getByText('בוליאני · XOR / ביטים')).toBeInTheDocument();
     expect(editor(3)).toBeInTheDocument();
 
@@ -88,7 +121,7 @@ describe('שלב 3: זרימה מלאה עד מסך הפרופיל (החלטות
     start();
     await submit(1, 'x => 12 - x');
     await submit(2, 'x => 35 / x');
-    expect(within(slot(2)).getByRole('status')).toHaveTextContent('אותו רעיון, כלי אחר');
+    expect(status()).toHaveTextContent('אותו רעיון, כלי אחר');
     await submit(3, 'x => x ^ 2');
     await submit(4, 'x => ({5:7, 7:5})[x]');
     fireEvent.click(screen.getByRole('button', { name: /סיימתי — לפרופיל/ }));
@@ -106,7 +139,7 @@ describe('שלב 3: זרימה מלאה עד מסך הפרופיל (החלטות
 
     expect(screen.getByText('עצמאי לגמרי')).toBeInTheDocument();
     expect(screen.getByText('רעיון אחד, הרבה כלים')).toBeInTheDocument();
-    expect(screen.queryByText('סימני AI')).not.toBeInTheDocument();
+    expect(screen.queryByText('עבודה עם AI')).not.toBeInTheDocument();
 
     // הגלריה: משפחה שלא נוסתה, ולחיצה על הדוגמה מציגה הסבר
     const gallery = screen.getByRole('heading', { name: 'הדרכים שלא חשבת עליהן' }).parentElement!;
@@ -173,7 +206,7 @@ describe('החלטות 47–49: להסביר במילים', () => {
     explain('10 פחות המספר');
     fireEvent.click(within(slot(1)).getByRole('button', { name: 'כן, לזה' }));
     await waitFor(() =>
-      expect(within(slot(1)).getByRole('status')).toHaveTextContent('הכיוון ברור, אבל משהו בפרטים לא מסתדר'),
+      expect(status()).toHaveTextContent('הכיוון ברור, אבל משהו בפרטים לא מסתדר'),
     );
   });
 
@@ -192,38 +225,246 @@ describe('משוב לכל סוג Verdict', () => {
   test('לא עובד, מפר כללים, תנאי מוסווה', async () => {
     start();
     await submit(1, 'x => x');
-    expect(within(slot(1)).getByRole('status')).toHaveTextContent('לא עובד.');
+    expect(status()).toHaveTextContent('לא עובד.');
     await submit(1, 'x => x == 5');
-    expect(within(slot(1)).getByRole('status')).toHaveTextContent('מפר את הכללים.');
+    expect(status()).toHaveTextContent('מפר את הכללים.');
     await submit(1, 'x => x - 5 ? 5 : 7');
-    expect(within(slot(1)).getByRole('status')).toHaveTextContent('🦁');
+    expect(status()).toHaveTextContent('🦁');
   });
 
   test('פורץ דרך — וואו', async () => {
     start();
     await submit(1, 'x => "-----7-5".indexOf(x)');
-    expect(within(slot(1)).getByRole('status')).toHaveTextContent('וואו, לא חשבנו על זה!');
+    expect(status()).toHaveTextContent('וואו, לא חשבנו על זה!');
   });
 
   test('מחרוזת — מתקבל עם הערה', async () => {
     start();
     await submit(1, 'x => "" + (12 - x)');
-    expect(within(slot(1)).getByRole('status')).toHaveTextContent('החזרתם מחרוזת');
+    expect(status()).toHaveTextContent('החזרתם מחרוזת');
   });
 });
 
-describe('החלטה 4: הדבקה נפסלת ונרשמת', () => {
-  test('קוד ארוך שנכנס בבת אחת — הודעת AI, הטיוטה מתנקה, ונספר בסיכום', async () => {
+const PASTED = 'const swap = (x) => 12 - x;';
+
+describe('החלטה 50: קוד שהגיע בבת אחת — שואלים, לא פוסלים', () => {
+  test('השאלה נפתחת עם שלוש אפשרויות, והפוקוס עובר אליה', () => {
     start();
-    await submit(1, 'const swap = (x) => 12 - x;', true);
-    expect(within(slot(1)).getByRole('status')).toHaveTextContent(
-      'אתה רוצה לבדוק את סגנון החשיבה שלך, או של ה-AI שלך? 🤖',
-    );
+    pasteAndCheck(1, PASTED);
+    const q = question(1)!;
+    expect(q).toHaveTextContent('הקוד הגיע בבת אחת 👀 איך הוא נוצר?');
+    const buttons = within(q).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      'כן, השתמשתי ב-AI — זה חלק מהדרך שלי לחשוב 🤖',
+      'לא, כתבתי בעצמי',
+      'אני רוצה להחליף פתרון',
+    ]);
+    expect(buttons[0]).toHaveFocus();
+    // הקוד לא נמחק
+    expect(editor(1)).toHaveValue(PASTED);
+    expect(within(slot(1)).getByRole('button', { name: 'בדיקה' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('1. "כן, השתמשתי ב-AI" — עובר ב-analyze, ממלא את המשבצת עם 🤖; בפרופיל: תג "עבודה עם AI" ו"המנצח"', async () => {
+    start();
+    pasteAndCheck(1, PASTED);
+    await choose(1, /כן, השתמשתי ב-AI/);
+    expect(status()).toHaveTextContent('כיוון חדש!');
+    expect(status()).toHaveTextContent('עבודה משותפת עם AI');
+    expect(within(slot(1)).getByText('🤖 עבודה עם AI')).toBeInTheDocument();
+    expect(within(slot(1)).queryByRole('img', { name: /^רמה:/ })).not.toBeInTheDocument();
+    expect(editor(2)).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    expect(screen.getByRole('heading', { name: /המנצח/ })).toBeInTheDocument();
+    expect(screen.getByText('עבודה עם AI')).toBeInTheDocument();
+    expect(screen.getByText(/הגיעה בעבודה משותפת עם AI — וזה סגנון בפני עצמו/)).toBeInTheDocument();
+  });
+
+  test('1. פתרון 🤖 שנדחה — המשבצת נשארת פתוחה, והטיוטה שומרת על ההצהרה', async () => {
+    start();
+    pasteAndCheck(1, 'const swap = (x) => x + 0 + 0;');
+    await choose(1, /כן, השתמשתי ב-AI/);
+    expect(status()).toHaveTextContent('לא עובד.');
+    // תיקון קטן ביד — בלי שאלה חוזרת, וממשיך להיות 🤖
+    fireEvent.change(editor(1), { target: { value: 'const swap = (x) => 12 - x;' } });
+    const before = seq();
+    fireEvent.click(within(slot(1)).getByRole('button', { name: 'בדיקה' }));
+    await waitFor(() => expect(seq()).not.toBe(before));
+    expect(question(1)).not.toBeInTheDocument();
+    expect(within(slot(1)).getByText('🤖 עבודה עם AI')).toBeInTheDocument();
+  });
+
+  test('2. "לא, כתבתי בעצמי" — מתקבל כרגיל, עם רמה ובלי תג 🤖', async () => {
+    start();
+    pasteAndCheck(1, PASTED);
+    await choose(1, /לא, כתבתי בעצמי/);
+    expect(status()).toHaveTextContent('כיוון חדש!');
+    expect(status()).not.toHaveTextContent('AI');
+    expect(within(slot(1)).getByRole('img', { name: 'רמה: ישירה' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    expect(screen.getByRole('heading', { name: /המתמטיקאי/ })).toBeInTheDocument();
+    expect(screen.queryByText('עבודה עם AI')).not.toBeInTheDocument();
+  });
+
+  test('3. "אני רוצה להחליף פתרון" — הטיוטה מתנקה, בלי קנס, והפוקוס חוזר לעורך', async () => {
+    start();
+    pasteAndCheck(1, PASTED);
+    await choose(1, /אני רוצה להחליף פתרון/);
     expect(editor(1)).toHaveValue('');
+    expect(editor(1)).toHaveFocus();
+    expect(status()).toHaveTextContent('דף חלק.');
     expect(screen.queryByRole('textbox', { name: 'עורך הקוד של דרך 2' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
-    expect(screen.getByText('סימני AI')).toBeInTheDocument();
+    const persistence = screen.getByRole('region', { name: 'התמדה' });
+    const stat = (label: string) => within(persistence).getByText(label).nextElementSibling;
+    expect(stat('ניסיונות')).toHaveTextContent('0');
+    expect(stat('נפסלו')).toHaveTextContent('0');
+    expect(screen.queryByText('עבודה עם AI')).not.toBeInTheDocument();
+  });
+
+  test('עריכה של הקוד סוגרת את השאלה', () => {
+    start();
+    pasteAndCheck(1, PASTED);
+    fireEvent.change(editor(1), { target: { value: PASTED + ' ' } });
+    expect(question(1)).not.toBeInTheDocument();
+  });
+});
+
+describe('סקירה, ממצאים 1, 3, 7: עקיפות והתרעות שווא בזיהוי', () => {
+  test('1: אחרי "להחליף פתרון", אותה הדבקה שוב — עדיין נשאלת השאלה', async () => {
+    start();
+    pasteAndCheck(1, PASTED);
+    await choose(1, /אני רוצה להחליף פתרון/);
+    pasteAndCheck(1, PASTED);
+    expect(question(1)).toBeInTheDocument();
+  });
+
+  test('3: הדבקה ← מחיקת הכול ← אותה הדבקה — עדיין נשאלת השאלה', () => {
+    start();
+    fireEvent.change(editor(1), { target: { value: PASTED } });
+    fireEvent.change(editor(1), { target: { value: '' } });
+    pasteAndCheck(1, PASTED);
+    expect(question(1)).toBeInTheDocument();
+  });
+
+  test('7: Backspace ואחריו undo — לא חשוד', async () => {
+    start();
+    type(1, PASTED);
+    let current = PASTED;
+    for (let i = 0; i < 12; i += 1) {
+      current = current.slice(0, -1);
+      fireEvent.change(editor(1), { target: { value: current } });
+    }
+    fireEvent.input(editor(1), { target: { value: PASTED }, inputType: 'historyUndo' });
+    expect(editor(1)).toHaveValue(PASTED);
+    const before = seq();
+    fireEvent.click(within(slot(1)).getByRole('button', { name: 'בדיקה' }));
+    await waitFor(() => expect(seq()).not.toBe(before));
+    expect(question(1)).not.toBeInTheDocument();
+    expect(status()).toHaveTextContent('כיוון חדש!');
+  });
+});
+
+describe('סקירה, ממצאים 4, 5, 6, 9, 10: בזמן שהבדיקה רצה', () => {
+  test('רמז שנלחץ בזמן בדיקה לא נחשף ולא נדבק לפתרון', async () => {
+    const { executor, release } = gatedExecutor();
+    start({ ...testEnv(), executor });
+    type(1, 'x => 12 - x');
+    const check = within(slot(1)).getByRole('button', { name: 'בדיקה' });
+    fireEvent.click(check);
+    expect(check).toHaveTextContent('בודקים...');
+    expect(check).toHaveAttribute('aria-disabled', 'true');
+    expect(check).not.toBeDisabled(); // ממצא 9: לא disabled, כדי שהפוקוס לא ילך לאיבוד
+    const hint = within(slot(1)).getByRole('button', { name: /רמז/ });
+    expect(hint).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(hint);
+    expect(within(slot(1)).queryByRole('list', { name: 'רמזים' })).not.toBeInTheDocument();
+
+    await release();
+    await waitFor(() => expect(editor(2)).toBeInTheDocument());
+    expect(editor(2)).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    expect(screen.getByRole('region', { name: 'עצמאות' })).toHaveTextContent('1 מתוך 1 נמצאו בלי רמז');
+  });
+
+  test('לחיצה כפולה על "בדיקה" נרשמת פעם אחת', async () => {
+    const { executor, release } = gatedExecutor();
+    start({ ...testEnv(), executor });
+    type(1, 'x => x');
+    const check = within(slot(1)).getByRole('button', { name: 'בדיקה' });
+    fireEvent.click(check);
+    fireEvent.click(check);
+    await release();
+    await waitFor(() => expect(status()).toHaveTextContent('לא עובד.'));
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    const persistence = screen.getByRole('region', { name: 'התמדה' });
+    expect(within(persistence).getByText('ניסיונות').nextElementSibling).toHaveTextContent('1');
+  });
+
+  test('"סיימתי" בזמן בדיקה — מחכה לה, והניסיון האחרון בתוצאה', async () => {
+    const { executor, release } = gatedExecutor();
+    start({ ...testEnv(), executor });
+    type(1, 'x => 12 - x');
+    fireEvent.click(within(slot(1)).getByRole('button', { name: 'בדיקה' }));
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    expect(screen.queryByRole('heading', { name: /המתמטיקאי/ })).not.toBeInTheDocument();
+    await release();
+    expect(await screen.findByRole('heading', { name: /המתמטיקאי/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem', { name: /^דרך \d$/ })).toHaveLength(1);
+  });
+});
+
+describe('סקירה, ממצאים 8, 11: אזור status אחד וקבוע', () => {
+  test('האזור נשאר אותו אלמנט, והודעה זהה מוכרזת שוב כצומת חדש', async () => {
+    start();
+    const region = status();
+    await submit(1, 'x => x');
+    const first = region.firstElementChild;
+    expect(region).toHaveTextContent('לא עובד.');
+    await submit(1, 'x => x');
+    expect(status()).toBe(region);
+    expect(region.firstElementChild).not.toBe(first);
+    expect(region).toHaveTextContent('לא עובד.');
+    expect(within(slot(1)).queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('החלטה 51: הצעה עדינה למי שנתקע', () => {
+  const NUDGE = 'נתקעת? אפשר להסביר במילים, לבקש רמז, או לראות את הפרופיל — גם עצירה כאן מספרת הרבה.';
+
+  test('אחרי 3 ניסיונות כושלים — שורה שקטה עם כפתור סגירה, פעם אחת למשבצת', async () => {
+    start();
+    await submit(1, 'x => x');
+    await submit(1, 'x => x + 1');
+    expect(screen.queryByText(NUDGE)).not.toBeInTheDocument();
+    await submit(1, 'x => x + 2');
+    expect(within(slot(1)).getByText(NUDGE)).toBeInTheDocument();
+    // אפשר להמשיך לעבוד: העורך והבדיקה פתוחים, ו"להסביר במילים" זמין
+    expect(within(slot(1)).getByRole('button', { name: /אסביר במילים/ })).toBeInTheDocument();
+    fireEvent.click(within(slot(1)).getByRole('button', { name: 'סגירת ההצעה' }));
+    expect(screen.queryByText(NUDGE)).not.toBeInTheDocument();
+    expect(editor(1)).toHaveFocus();
+    await submit(1, 'x => x + 3');
+    expect(screen.queryByText(NUDGE)).not.toBeInTheDocument();
+  });
+
+  test('אחרי 4 דקות בלי פתרון — גם בלי אף ניסיון', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      let t = 0;
+      start({ ...testEnv(), now: () => t });
+      t = NUDGE_MS - 1;
+      act(() => vi.advanceTimersByTime(NUDGE_CHECK_MS));
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument();
+      t = NUDGE_MS;
+      act(() => vi.advanceTimersByTime(NUDGE_CHECK_MS));
+      expect(within(slot(1)).getByText(NUDGE)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

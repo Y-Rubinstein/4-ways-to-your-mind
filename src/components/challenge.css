@@ -90,13 +90,15 @@
   transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 
-.btn-check:hover:not(:disabled) {
+.btn-check:hover:not(:disabled):not([aria-disabled="true"]) {
   transform: translate(-1px, -1px);
   box-shadow: 4px 4px 0 var(--signal);
 }
 
 .btn-check:disabled,
-.btn-hint:disabled {
+.btn-hint:disabled,
+.btn-check[aria-disabled="true"],
+.btn-hint[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.45;
   box-shadow: none;
@@ -111,7 +113,7 @@
   font-size: 14px;
 }
 
-.btn-hint:hover:not(:disabled) {
+.btn-hint:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--signal);
   color: var(--signal-ink);
 }
@@ -149,7 +151,55 @@
 }
 
 .feedback.brave { --fb: var(--signal-ink); }
-.feedback.ai { --fb: var(--signal); }
+.feedback.quiet { --fb: var(--ink-3); }
+
+/* ---------- "How was this code made?" (decision 50) ---------- */
+.ai-question {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px dashed var(--signal);
+  background: var(--paper);
+}
+
+.ai-question p {
+  margin: 0;
+  font-size: 15px;
+}
+
+.ai-question b {
+  font-weight: 600;
+}
+
+.ai-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ---------- Stuck nudge (decision 51) ---------- */
+.nudge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.nudge-close {
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.nudge-close:hover {
+  color: var(--signal-ink);
+}
 
 /* ---------- Finish ---------- */
 .finish-row {
@@ -181,31 +231,7 @@
   box-shadow: 3px 3px 0 var(--ink);
 }
 
-/* ---------- Raw result ---------- */
-.raw-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 0;
-  margin: 0 0 28px;
-  border-top: 1px solid var(--rule-strong);
-}
-
-.raw-stats div {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--rule);
-}
-
-.raw-stats dt {
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.raw-stats dd {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
-}
-
+/* ---------- Solutions list (profile) ---------- */
 .raw-solutions {
   display: grid;
   gap: 10px;
