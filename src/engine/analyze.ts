@@ -1,0 +1,107 @@
+// נקודת הכניסה של המנוע (specs/stage-1/engine.md).
+// סדר: תחביר ← בטיחות ← if/switch/השוואה ← תנאי מוסווה ← הרצה ← סיווג ← דמיון.
+import { parseSolution } from './ast';
+import { classify } from './classifier';
+import type { Executor, RunResult, RunValue } from './execute';
+import { getFamily, type FamilyId, type LevelId } from './families';
+import { FINGERPRINT_INPUTS, numericValue, toFingerprint, type Fingerprint } from './fingerprint';
+import { checkRules } from './rules';
+import { findEquivalent, findSimilar } from './similarity';
+import { TEXTS } from './texts';
+
+export type { Executor, RunResult, RunValue };
+
+export type Verdict =
+  | { kind: 'syntax'; message: string }
+  | { kind: 'unsafe'; message: string }
+  | { kind: 'banned'; message: string; what: string }
+  | { kind: 'disguised'; message: string; what: string }
+  | { kind: 'broken'; message: string; got5: unknown; got7: unknown }
+  | { kind: 'similar'; family: FamilyId; level: LevelId; similarTo: number; message: string }
+  | {
+      kind: 'accepted'; family: FamilyId; level: LevelId;
+      isNewGroup: boolean;
+      stringNote: boolean;
+      equivalentTo: number | null;
+      fingerprint: Fingerprint; message: string;
+    };
+
+export interface Accepted {
+  code: string;
+  family: FamilyId;
+  level: LevelId;
+  fingerprint: Fingerprint;
+}
+
+/** סטייה מותרת בהשוואת התוצאה ל-7 ול-5 (החלטה 31). */
+const TOLERANCE = 1e-9;
+
+function isAbout(value: number | null, target: number): boolean {
+  return value !== null && Math.abs(value - target) < TOLERANCE;
+}
+
+function rawValue(value: RunValue | undefined): unknown {
+  if (value === undefined || value === 'ERR') return 'ERR';
+  return value.v;
+}
+
+function showValue(value: RunValue | undefined): string {
+  if (value === undefined || value === 'ERR') return 'שגיאה';
+  if (value.t === 'str') return JSON.stringify(value.v);
+  return String(value.v);
+}
+
+async function run(code: string, exec: Executor): Promise<RunResult> {
+  try {
+    return await exec(code, FINGERPRINT_INPUTS);
+  } catch {
+    return { values: FINGERPRINT_INPUTS.map(() => 'ERR' as const), error: 'init' };
+  }
+}
+
+export async function analyze(code: string, previous: Accepted[], exec: Executor): Promise<Verdict> {
+  const finding = checkRules(code);
+  if (finding) {
+    if (finding.kind === 'syntax' || finding.kind === 'unsafe') return { kind: finding.kind, message: finding.message };
+    return finding;
+  }
+
+  const result = await run(code, exec);
+  if (result.error === 'syntax') return { kind: 'syntax', message: TEXTS.syntax('הדפדפן לא הצליח לבנות את הפונקציה') };
+
+  const at5 = result.values[5];
+  const at7 = result.values[7];
+  if (!isAbout(numericValue(at5), 7) || !isAbout(numericValue(at7), 5)) {
+    const message =
+      result.error === 'timeout' ? TEXTS.timeout
+      : result.error === 'no-function' ? TEXTS.noFunction
+      : TEXTS.broken(showValue(at5), showValue(at7));
+    return { kind: 'broken', message, got5: rawValue(at5), got7: rawValue(at7) };
+  }
+  const stringNote = (at5 !== 'ERR' && at5?.t === 'str') || (at7 !== 'ERR' && at7?.t === 'str');
+
+  const parsed = parseSolution(code);
+  if (!parsed.ok) return { kind: 'syntax', message: TEXTS.syntax(parsed.error) };
+  const { family, level } = classify(parsed.program, parsed.source);
+  const fingerprint = toFingerprint(result);
+
+  const similarTo = findSimilar(family, previous);
+  if (similarTo !== -1) {
+    return {
+      kind: 'similar', family, level, similarTo,
+      message: TEXTS.similar(similarTo + 1, getFamily(family).name),
+    };
+  }
+
+  const group = getFamily(family).group;
+  return {
+    kind: 'accepted',
+    family,
+    level,
+    isNewGroup: !previous.some((p) => getFamily(p.family).group === group),
+    stringNote,
+    equivalentTo: findEquivalent(family, fingerprint, previous),
+    fingerprint,
+    message: family === 'breakthrough' ? TEXTS.breakthrough : TEXTS.accepted,
+  };
+}
