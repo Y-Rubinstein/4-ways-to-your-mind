@@ -10,6 +10,7 @@ import { Challenge } from './components/Challenge';
 import { EnvProvider, defaultEnv, type ChallengeEnv } from './components/env';
 import { ProfileScreen } from './components/ProfileScreen';
 import { Welcome } from './components/Welcome';
+import { saveResult } from './community/client';
 
 type Screen = { name: 'welcome' } | { name: 'challenge' } | { name: 'result'; result: ChallengeResult };
 
@@ -18,7 +19,15 @@ function Flow() {
   const [screen, setScreen] = useState<Screen>({ name: 'welcome' });
 
   if (screen.name === 'challenge') {
-    return <Challenge nickname={nickname} onFinish={(result) => setScreen({ name: 'result', result })} />;
+    return (
+      <Challenge
+        nickname={nickname}
+        onFinish={(result) => {
+          void saveResult(result); // שלב 4: שורה אחת ב-Supabase; בלי מפתחות — לא קורה כלום.
+          setScreen({ name: 'result', result });
+        }}
+      />
+    );
   }
   if (screen.name === 'result') {
     return (

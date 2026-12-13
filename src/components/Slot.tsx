@@ -11,6 +11,7 @@ import {
 } from '../challenge/templates';
 import { LevelMeter } from './bits';
 import { useEnv } from './env';
+import { ReportButton } from '../community/ReportButton';
 import type { EditChange } from '../challenge/integrity';
 
 /**
@@ -376,6 +377,7 @@ export function Slot(props: SlotProps) {
           <code>{solution.code}</code>
         </pre>
         <Feedback verdict={slot.lastVerdict} previousFamilies={previousFamilies} aiDeclared={solution.aiDeclared} />
+        <ReportButton code={solution.code} verdict={slot.lastVerdict} />
         <div className="slot-foot">
           <span className="status ok mono">{UI_TEXTS.works}</span>
           {solution.aiDeclared ? (
@@ -441,6 +443,7 @@ export function Slot(props: SlotProps) {
         </ol>
       )}
       <Feedback verdict={last} />
+      <ReportButton code={draft} verdict={last} />
       <ExplainInWords
         index={index}
         wordsLeft={props.wordsLeft}

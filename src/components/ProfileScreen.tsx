@@ -10,6 +10,7 @@ import {
   ARCHETYPES, BADGES, PACE_LABELS, PROFILE_TEXTS as T, TRANSITION_LABELS, describeProfile,
 } from '../profile/texts';
 import { LevelMeter, Topbar, formatDuration } from './bits';
+import { CommunityPanel } from '../community/CommunityPanel';
 
 const CORE: readonly GroupId[] = ['math', 'bool', 'struct'];
 
@@ -286,6 +287,8 @@ export function ProfileScreen({ result, onRestart }: { result: ChallengeResult; 
             </ul>
           </section>
         )}
+
+        <CommunityPanel result={result} />
 
         <section className="block" aria-labelledby="gallery-title">
           <h3 id="gallery-title" className="section-title">{T.galleryTitle}</h3>

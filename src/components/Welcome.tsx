@@ -1,5 +1,6 @@
 // מסך הפתיחה: האתגר, הכללים, הכינוי האקראי וכפתור ההתחלה.
 import { Swap, Topbar } from './bits';
+import { PrivacyNote } from '../community/PrivacyNote';
 
 const BANNED = ['if', 'switch', '==', '!=', '<', '>', '? :', '&&'];
 
@@ -58,6 +59,7 @@ export function Welcome({ nickname, onReroll, onStart }: WelcomeProps) {
                 </button>
               </div>
               <p className="privacy muted">בלי שם, בלי מייל. רק כינוי, והוא מוגרל.</p>
+              <PrivacyNote />
             </div>
 
             <Swap />
