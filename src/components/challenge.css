@@ -1,0 +1,252 @@
+/* Live challenge screens. Builds on App.css (the approved design preview).
+   Colors and fonts come only from tokens.css; no gradients (decisions 21, 22). */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Topbar ---------- */
+.topbar-side {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.topbar-nick {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.quiet-clock {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.privacy {
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+/* ---------- Slots (live) ---------- */
+.slot h3.slot-n {
+  margin: 0;
+}
+
+.slot.is-done {
+  border-inline-start-color: var(--g);
+}
+
+/* Locked: dashed outline on a darker sheet, no gradient pattern */
+.challenge .slot.is-locked {
+  background: var(--paper-2);
+  justify-content: flex-start;
+}
+
+.slot.is-warn {
+  box-shadow: 6px 6px 0 var(--warn);
+}
+
+.editor {
+  min-height: 72px;
+  background: var(--code-bg);
+  text-align: left;
+}
+
+.editor .cm-editor {
+  min-height: 72px;
+}
+
+.editor-plain {
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-size: 15px;
+  resize: vertical;
+}
+
+.slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-check {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  box-shadow: 3px 3px 0 var(--signal);
+  transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+
+.btn-check:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--signal);
+}
+
+.btn-check:disabled,
+.btn-hint:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+.btn-hint {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius);
+  background: none;
+  font-size: 14px;
+}
+
+.btn-hint:hover:not(:disabled) {
+  border-color: var(--signal);
+  color: var(--signal-ink);
+}
+
+.hint-left {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.hints {
+  margin: 0;
+  padding: 10px 14px;
+  padding-inline-start: 34px;
+  border: 1px dashed var(--ink-3);
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.hints li + li {
+  margin-top: 4px;
+}
+
+/* ---------- Feedback (live) ---------- */
+.feedback-slot:empty {
+  display: none;
+}
+
+.feedback p + p {
+  margin-top: 4px;
+}
+
+.feedback-note {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.feedback.brave { --fb: var(--signal-ink); }
+.feedback.ai { --fb: var(--signal); }
+
+/* ---------- Finish ---------- */
+.finish-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18px;
+  margin-top: 28px;
+}
+
+.finish-count {
+  font-size: 13px;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-weight: 600;
+  transition: box-shadow 0.15s var(--ease);
+}
+
+.btn-secondary:hover {
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+/* ---------- Raw result ---------- */
+.raw-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0;
+  margin: 0 0 28px;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.raw-stats div {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.raw-stats dt {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.raw-stats dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.raw-solutions {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+}
+
+.raw-solutions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--rule-strong);
+  border-inline-start: 6px solid var(--g);
+  background: var(--paper);
+}
+
+.raw-level {
+  font-size: 13px;
+}
+
+.raw-solutions code {
+  font-size: 14px;
+  padding: 2px 8px;
+  background: var(--code-bg);
+  color: var(--code-fg);
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 760px) {
+  .topbar-side {
+    gap: 10px;
+  }
+
+  .finish-row {
+    justify-content: space-between;
+  }
+
+  .slot-actions .btn-check {
+    flex: 1;
+  }
+}
