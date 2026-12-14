@@ -57,16 +57,24 @@ function overlapsForeign(text: string, foreign: readonly string[]): boolean {
   return foreign.some((f) => f !== '' && (trimmed.includes(f) || f.includes(trimmed)));
 }
 
+/** טקסט, או פונקציה שמחזירה אותו — כשחישוב הטקסט יקר ונחוץ רק לפעמים. */
+export type LazyText = string | (() => string);
+
+function textOf(text: LazyText): string {
+  return typeof text === 'function' ? text() : text;
+}
+
+/**
+ * @param docBefore הטקסט שהמשתמש כבר כתב לפני השינוי. מחושב רק לקטע גדול (הדבקה אפשרית).
+ */
 export function recordEdit(
   state: IntegrityState,
   change: EditChange,
-  docBefore: string,
+  docBefore: LazyText,
   at: number,
 ): IntegrityState {
-  const known = state.ownText + '\n' + docBefore;
-
   // מחיקה: טקסט שנמחק מטיוטה נקייה הוא של המשתמש (גזירה והדבקה בתוך העורך).
-  // מטיוטה חשודה — הוא לא נזקף לזכותו, אלא נרשם כחשוד (סקירה, ממצא 3).
+  // מטיוטה חשודה — הוא לא נזקף לזכותו, אלא נרשם כחשוד (specs/stage-2/review.md, ממצא 3).
   let { ownText, foreign } = state;
   if (change.removed) {
     if (!isTainted(state)) ownText = `${ownText}\n${change.removed}`;
@@ -78,14 +86,14 @@ export function recordEdit(
   if (chars === 0) return base;
   const isChunk = chars >= PASTE_MIN_CHARS;
 
-  // undo/redo אינו הקלדה ואינו הדבקה (סקירה, ממצא 7) — אלא אם הוא מחזיר קטע חשוד.
+  // undo/redo אינו הקלדה ואינו הדבקה (specs/stage-2/review.md, ממצא 7) — אלא אם הוא מחזיר קטע חשוד.
   if (change.history) {
     return isChunk && overlapsForeign(change.inserted, foreign) ? { ...base, paste: true } : base;
   }
 
   // העתקה מקוד שהמשתמש כבר כתב (פתרון קודם, או גזירה והדבקה בתוך העורך) — לא חשודה.
   // נבדק רק לקטעים גדולים: תו בודד כמעט תמיד מופיע איפשהו בטקסט הקודם.
-  if (isChunk && known.includes(change.inserted.trim())) return base;
+  if (isChunk && `${state.ownText}\n${textOf(docBefore)}`.includes(change.inserted.trim())) return base;
 
   const paste = state.paste || isChunk;
   const nextForeign = isChunk ? [...foreign, change.inserted.trim()] : foreign;
@@ -97,19 +105,22 @@ export function recordEdit(
 
 /**
  * כל השינויים של אירוע עריכה אחד.
- * @param ownCode קוד שהמשתמש כבר הגיש כשלו (בלי ניסיונות שהוחלפו ובלי קוד שהוצהר כ-AI).
+ * @param selfWrittenCode קוד שהמשתמש כבר הגיש כשלו (בלי ניסיונות שהוחלפו ובלי קוד שהוצהר כ-AI).
+ * אפשר להעביר פונקציה: היא נקראת רק כשנכנס קטע גדול, ולכל היותר פעם אחת.
  * טיוטה שהתרוקנה מתחילה מחדש: הדגלים וההצהרה מתאפסים.
  */
 export function recordEdits(
   state: IntegrityState,
   changes: readonly EditChange[],
-  ownCode: string,
+  selfWrittenCode: LazyText,
   draftBefore: string,
   draftAfter: string,
   at: number,
 ): IntegrityState {
+  let docBefore: string | null = null;
+  const known = () => (docBefore ??= `${textOf(selfWrittenCode)}\n${draftBefore}`);
   let track = state;
-  for (const change of changes) track = recordEdit(track, change, `${ownCode}\n${draftBefore}`, at);
+  for (const change of changes) track = recordEdit(track, change, known, at);
   return draftAfter.trim() === '' ? freshDraft(track) : track;
 }
 

@@ -1,5 +1,5 @@
 import { analyze, type Accepted, type Verdict } from './analyze';
-import { BREAKER_CASES, BREAKER_QUESTIONS, BREAKER_SEQUENCES, type BreakerSequenceCase } from './cases.breaker';
+import { BREAKER_CASES, BREAKER_SEQUENCES, type BreakerSequenceCase } from './cases.breaker';
 import type { SolutionCase } from './cases';
 import { syncExecutor } from './execute';
 
@@ -32,7 +32,7 @@ async function acceptAll(codes: readonly string[]): Promise<Accepted[]> {
   return accepted;
 }
 
-describe('מקרי תקיפה — החלטות 2–11, 24–33, 42–53', () => {
+describe('מקרי תקיפה — החלטות 2–11, 24–33, 52–63', () => {
   test.each(BREAKER_CASES.map((c) => [c.code.replace(/\s+/g, ' '), c] as const))('%s', async (_name, c) => {
     const verdict = await analyze(c.code, [], syncExecutor);
     const { actual, expected } = summarize(verdict, c);
@@ -41,7 +41,7 @@ describe('מקרי תקיפה — החלטות 2–11, 24–33, 42–53', () => 
   });
 });
 
-describe('מקרי תקיפה עם פתרונות קודמים — החלטות 7, 9, 26, 51, 52', () => {
+describe('מקרי תקיפה עם פתרונות קודמים — החלטות 7, 9, 26, 61, 62', () => {
   test.each(BREAKER_SEQUENCES.map((c) => [`${c.previous.join(' | ')} ⟵ ${c.code.replace(/\s+/g, ' ')}`, c] as const))(
     '%s',
     async (_name, c: BreakerSequenceCase) => {
@@ -52,14 +52,10 @@ describe('מקרי תקיפה עם פתרונות קודמים — החלטות 
     },
   );
 
-  test('החלטה 52: רוויה — אין שקילות נסתרת עם Math.sign', async () => {
+  test('החלטה 62: רוויה — אין שקילות נסתרת עם Math.sign', async () => {
     const previous = await acceptAll(['x => 6 - Math.sign(x - 6)']);
     const v = await analyze('x => [5, 7].filter(n => n - x)[0]', previous, syncExecutor);
     expect(v.kind).toBe('accepted');
     if (v.kind === 'accepted') expect(v.equivalentTo).toBeNull();
-  });
-
-  test('כל השאלות הפתוחות הוכרעו', () => {
-    expect(BREAKER_QUESTIONS).toHaveLength(0);
   });
 });

@@ -1,4 +1,4 @@
-// נרמול לפני בדיקה וסיווג (החלטה 47): חישוב קבועים, החלפת משתני עזר קבועים בערכים שלהם,
+// נרמול לפני בדיקה וסיווג (החלטה 57): חישוב קבועים, החלפת משתני עזר קבועים בערכים שלהם,
 // פירוק של Math/Object וכו' לשמות המלאים, ופתיחה של IIFE.
 // לא מריץ שום קוד של המשתמש: מחשב רק ערכים פרימיטיביים מתוך ליטרלים.
 import {
@@ -264,10 +264,6 @@ function evaluate(node: AnyNode, env: Env): Result {
     default:
       return NOT_CONST;
   }
-}
-
-export function isConst(node: AnyNode | null | undefined): boolean {
-  return constValue(node) !== NOT_CONST;
 }
 
 // ── נרמול ──

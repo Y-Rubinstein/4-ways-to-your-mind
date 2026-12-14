@@ -1,4 +1,4 @@
-// תכונות מבניות של הפתרון, מתוך עץ התחביר (שכבה 1, החלטות 9, 32, 46–48).
+// תכונות מבניות של הפתרון, מתוך עץ התחביר (שכבה 1, החלטות 9, 32, 56–58).
 // הכלל: כלי נספר רק כשהוא פועל על ערך שתלוי ב-x (ניתוח זרימה, flow.ts),
 // והעץ מנורמל קודם (normalize.ts), כך ש-`const FIVE = 5` ו-`const { abs } = Math` שקופים.
 import { calledMethod, isNumber, memberName, staticKeyName, unwrapParens, walk, type AnyNode, type Program } from './ast';
@@ -31,13 +31,13 @@ export interface Features {
   readonly additive: boolean;
   /** מספר הפעולות החשבוניות (+ - * / % **) על x, בלי פעולות זהות (`+ 0`, `* 1`) ובלי שרשור מחרוזות */
   readonly arithmeticOps: number;
-  /** 5 ו-7 עצמם באותה שרשרת פעולות, באותו מערך או כארגומנטים של אותה קריאה (החלטות 11, 27, 48) */
+  /** 5 ו-7 עצמם באותה שרשרת פעולות, באותו מערך או כארגומנטים של אותה קריאה (החלטות 11, 27, 58) */
   readonly usesFiveAndSeven: boolean;
 }
 
 const BITWISE = new Set(['&', '|', '^', '<<', '>>', '>>>']);
 const ARITHMETIC = new Set(['+', '-', '*', '/', '%', '**']);
-/** החלטות 32, 48: עיגול אינו "פונקציה מתמטית". */
+/** החלטות 32, 58: עיגול אינו "פונקציה מתמטית". */
 export const MATH_ROUNDING: ReadonlySet<string> = new Set(['floor', 'trunc', 'round', 'ceil']);
 const INDEX_METHODS = new Set(['at', 'charAt']);
 /** מתודות שמחזירות שוב רצף (מערך או מחרוזת). */
@@ -103,7 +103,7 @@ function isConstString(node: AnyNode): boolean {
   return typeof constValue(inner) === 'string' || inner.type === 'TemplateLiteral';
 }
 
-/** מחלקה שממפה בעצמה: שדות או מתודות עם המפתחות 5 ו-7 (החלטה 49). */
+/** מחלקה שממפה בעצמה: שדות או מתודות עם המפתחות 5 ו-7 (החלטה 59). */
 function isMappingClass(node: AnyNode): boolean {
   if (node.type !== 'ClassDeclaration' && node.type !== 'ClassExpression') return false;
   const keys = node.body.body.map((member) => {
@@ -199,11 +199,11 @@ export function extractFeatures(program: Program, flow: Flow = analyzeFlow(progr
   /** פעולה בינארית (או השמה מצטברת) על ערך שתלוי ב-x. */
   const operation = (operator: string, left: AnyNode, right: AnyNode) => {
     if (!T(left) && !T(right)) return;
-    // שרשור מחרוזות אינו פעולה חשבונית (החלטה 48)
+    // שרשור מחרוזות אינו פעולה חשבונית (החלטה 58)
     if (operator === '+' && (isConstString(left) || isConstString(right))) return;
-    // עיגול בביטים: `| 0`, `^ 0`, `<< 0`, `>> 0`, `>>> 0` (החלטה 48)
+    // עיגול בביטים: `| 0`, `^ 0`, `<< 0`, `>> 0`, `>>> 0` (החלטה 58)
     if (BITWISE.has(operator) && (constIs(right, 0) || (operator !== '<<' && operator !== '>>' && operator !== '>>>' && constIs(left, 0)))) return;
-    // פעולות זהות (החלטה 47)
+    // פעולות זהות (החלטה 57)
     if (operator === '+' && (constIs(left, 0) || constIs(right, 0))) return;
     if (operator === '-' && constIs(right, 0)) return;
     if (operator === '*' && (constIs(left, 1) || constIs(right, 1))) return;
@@ -248,7 +248,7 @@ export function extractFeatures(program: Program, flow: Flow = analyzeFlow(progr
         break;
       case 'UnaryExpression': {
         if (node.operator === '~' && T(node.argument)) {
-          // ~~ הוא עיגול, כמו Math.floor (החלטה 48)
+          // ~~ הוא עיגול, כמו Math.floor (החלטה 58)
           const doubled = unwrapParens(node.argument).type === 'UnaryExpression'
             && (unwrapParens(node.argument) as { operator: string }).operator === '~';
           const inner = parent?.type === 'UnaryExpression' && parent.operator === '~';

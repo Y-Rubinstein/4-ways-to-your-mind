@@ -1,7 +1,7 @@
 import { analyze, type Verdict } from '../engine/analyze';
 import { syncExecutor } from '../engine/execute';
 import {
-  NUDGE_MS, activeSlot, checkNudge, createChallenge, dismissNudge, finishChallenge, ownCode, previousForEngine,
+  NUDGE_MS, activeSlot, checkNudge, createChallenge, dismissNudge, finishChallenge, selfWrittenCode, previousForEngine,
   recordAttempt, recordReturn, revealHint, triedGroups, withdrawnVerdict, type ChallengeState,
   AFTER_RETURN_MS, LONG_ABSENCE_MS,
 } from './state';
@@ -143,13 +143,13 @@ describe('החלטה 50: התשובה לשאלת ההדבקה נשמרת בני�
     expect(s.accepted[0].aiDeclared).toBe(false);
   });
 
-  test('ownCode: בלי ניסיונות שהוחלפו ובלי קוד שהוצהר כ-AI (סקירה, ממצא 1)', async () => {
+  test('selfWrittenCode: בלי ניסיונות שהוחלפו ובלי קוד שהוצהר כ-AI (סקירה, ממצא 1)', async () => {
     let s = createChallenge('n', 0);
     s = recordAttempt(s, { slot: 0, code: 'PASTED', verdict: withdrawnVerdict(), paste: true, inhumanSpeed: false }, 1);
     const broken = await analyze('x => x', [], syncExecutor);
     s = recordAttempt(s, { slot: 0, code: 'FROM_AI', verdict: broken, paste: true, inhumanSpeed: false, declared: 'ai' }, 2);
     s = recordAttempt(s, { slot: 0, code: 'MINE', verdict: broken, paste: true, inhumanSpeed: false, declared: 'self' }, 3);
-    expect(ownCode(s)).toBe('MINE');
+    expect(selfWrittenCode(s)).toBe('MINE');
   });
 });
 

@@ -39,7 +39,7 @@ describe('rules — החלטה 25: חסימות', () => {
   test.each([
     'eval', 'Function', 'fetch', 'XMLHttpRequest', 'importScripts', 'postMessage', 'self',
     'globalThis', 'window', 'document', 'WebSocket', 'require', 'process', 'Worker',
-    // החלטה 43
+    // החלטה 53
     'Reflect', 'Proxy', 'setTimeout', 'setInterval', 'queueMicrotask',
   ])('%s', (name) => {
     expect(checkRules(`x => (${name}, 12 - x)`)?.kind).toBe('unsafe');

@@ -3,9 +3,10 @@ import { syncExecutor } from '../engine/execute';
 import { FAMILIES } from '../engine/families';
 import {
   createChallenge, finishChallenge, previousForEngine, recordAttempt, withPrizeChoices, type ChallengeState,
+  type PrizeChoice,
 } from '../challenge/state';
 import {
-  PRIZE_CARDS, isOpened, keysLeft, openPrize, prizeCardsFor, prizeKeys, type PrizeChoice,
+  PRIZE_CARDS, isOpened, keysLeft, openPrize, prizeCardsFor, prizeKeys,
 } from './prizes';
 
 async function attempt(state: ChallengeState, slot: number, code: string, now: number, extra = {}) {

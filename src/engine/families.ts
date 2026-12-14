@@ -48,6 +48,9 @@ export const GROUPS: readonly Group[] = deepFreeze([
   { id: 'break', name: 'פורץ דרך', glyph: '✱', isCore: false },
 ]);
 
+/** קבוצות הליבה, לפי הסדר: מתמטי ← בוליאני ← מבני נתונים (בלי פורץ דרך). */
+export const CORE_GROUPS: readonly GroupId[] = Object.freeze(GROUPS.filter((g) => g.isCore).map((g) => g.id));
+
 export const LEVELS: readonly Level[] = deepFreeze([
   { id: 'direct', name: 'ישירה', rank: 0 },
   { id: 'deep', name: 'עמוקה', rank: 1 },

@@ -57,6 +57,11 @@ export interface Attempt {
   readonly wordsParams: WordsParams | null;
 }
 
+/** ניסיון שהמשתמש בחר להחליף אחרי שאלת ההדבקה (החלטה 50). לא נספר כניסיון ולא ככישלון. */
+export function isWithdrawn(a: Attempt): boolean {
+  return a.verdict.kind === 'withdrawn';
+}
+
 export type WordsOutcome = 'accepted' | 'similar' | 'wrong-params' | 'rejected';
 
 export interface WordsParams {
@@ -274,15 +279,10 @@ export interface AttemptInput {
   /** התשובה לשאלת ההדבקה (החלטה 50). */
   readonly declared?: Declaration;
   /**
-   * הרמזים שנחשפו ברגע הלחיצה על "בדיקה" (סקירה, ממצא 4). בלי — הרמזים של המשבצת עכשיו.
+   * הרמזים שנחשפו ברגע הלחיצה על "בדיקה" (specs/stage-2/review.md, ממצא 4). בלי — הרמזים של המשבצת עכשיו.
    * הזמן של הניסיון הוא ה-now שמועבר ל-recordAttempt, ולכן גם הוא נלקח ברגע הלחיצה.
    */
   readonly hintsBefore?: readonly HintId[];
-}
-
-/** כמה משבצות כבר מולאו במילים. אין הגבלה (החלטה 71). */
-export function wordSlotsUsed(state: ChallengeState): number {
-  return state.accepted.filter((a) => a.viaWords).length;
 }
 
 /** הניסיון נשלח תוך 60 שניות פעילות מחזרה אחרי היעדרות ארוכה (החלטה 77). */
@@ -358,7 +358,7 @@ export function recordAttempt(state: ChallengeState, input: AttemptInput, now: n
     msFromSlotStart,
     msHidden: slot.msHidden,
     hintsBefore,
-    attempts: history.filter((a) => a.slot === input.slot && a.verdict.kind !== 'withdrawn').length,
+    attempts: history.filter((a) => a.slot === input.slot && !isWithdrawn(a)).length,
     viaWords,
     words: attempt.words,
     wordsParams: attempt.wordsParams,
@@ -411,10 +411,10 @@ export function withdrawnVerdict(): WithdrawnVerdict {
   return { kind: 'withdrawn', message: UI_TEXTS.withdrawn };
 }
 
-/** קוד שהמשתמש הגיש כשלו: בלי ניסיונות שהוחלפו ובלי קוד שהוצהר כ-AI (סקירה, ממצא 1). */
-export function ownCode(state: ChallengeState): string {
+/** קוד שהמשתמש הגיש כשלו: בלי ניסיונות שהוחלפו ובלי קוד שהוצהר כ-AI (specs/stage-2/review.md, ממצא 1). */
+export function selfWrittenCode(state: ChallengeState): string {
   return state.history
-    .filter((a) => a.verdict.kind !== 'withdrawn' && !a.aiDeclared)
+    .filter((a) => !isWithdrawn(a) && !a.aiDeclared)
     .map((a) => a.code)
     .join('\n');
 }
@@ -424,7 +424,7 @@ export function nudgeReason(state: ChallengeState, slotIndex: number, now: numbe
   const slot = state.slots[slotIndex];
   if (!slot || slot.status !== 'active' || slot.nudge !== 'none') return null;
   // המשבצת פעילה, ולכן כל ניסיון בה נכשל. ניסיון שהוחלף אינו כישלון.
-  const failures = state.history.filter((a) => a.slot === slotIndex && a.verdict.kind !== 'withdrawn').length;
+  const failures = state.history.filter((a) => a.slot === slotIndex && !isWithdrawn(a)).length;
   if (failures >= NUDGE_FAILURES) return 'failures';
   if (slot.openedAt !== null && now - slot.openedAt >= NUDGE_MS) return 'time';
   return null;

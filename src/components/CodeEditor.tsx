@@ -42,7 +42,7 @@ export function CodeEditor({ value, onEdit, onSubmit, label, focusToken = 0 }: E
     const listener = EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
       if (update.transactions.some((tr) => tr.annotation(external))) return;
-      // undo/redo אינו הקלדה (סקירה, ממצא 7). המעקב יחליט אם הוא מחזיר קטע חשוד.
+      // undo/redo אינו הקלדה (specs/stage-2/review.md, ממצא 7). המעקב יחליט אם הוא מחזיר קטע חשוד.
       const history = update.transactions.some((tr) => tr.isUserEvent('undo') || tr.isUserEvent('redo'));
       const changes: EditChange[] = [];
       update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
@@ -83,7 +83,7 @@ export function CodeEditor({ value, onEdit, onSubmit, label, focusToken = 0 }: E
     if (!current) return;
     const doc = current.state.doc.toString();
     if (doc !== value) {
-      // ניקוי מבחוץ לא נכנס להיסטוריית ה-undo: Ctrl+Z לא יחזיר טיוטה שהוחלפה (סקירה, ממצא 2).
+      // ניקוי מבחוץ לא נכנס להיסטוריית ה-undo: Ctrl+Z לא יחזיר טיוטה שהוחלפה (specs/stage-2/review.md, ממצא 2).
       current.dispatch({
         changes: { from: 0, to: doc.length, insert: value },
         annotations: [external.of(true), Transaction.addToHistory.of(false)],

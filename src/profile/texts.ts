@@ -3,7 +3,7 @@
 // שנכתבים אותו דבר לזכר ולנקבה (החלטה 45).
 import { getFamily, getLevel, type GroupId } from '../engine/families';
 import { ideaOf } from './ideas';
-import type { ArchetypeId, BadgeId, PaceKind, Profile, TransitionStyle } from './profile';
+import { isCoded, type ArchetypeId, type BadgeId, type PaceKind, type Profile, type TransitionStyle } from './profile';
 
 export interface Archetype {
   readonly name: string;
@@ -171,7 +171,8 @@ function pathSentence(p: Profile): string | null {
   }
 }
 
-const COUNT_WORDS = ['', 'אחד', 'שני', 'שלושה', 'ארבעה'];
+/** מספר בזכר, לפני שם עצם: "שני כלים", "שלושה כלים". */
+export const COUNT_WORDS: readonly string[] = ['', 'אחד', 'שני', 'שלושה', 'ארבעה'];
 
 function transferSentence(p: Profile): string | null {
   const t = p.ideaTransfers[0];
@@ -209,7 +210,7 @@ function aiSentence(p: Profile): string | null {
 }
 
 function levelSentence(p: Profile): string | null {
-  const solved = p.solutions.filter((s) => !s.viaWords && !s.aiDeclared).map((s) => s.level);
+  const solved = p.solutions.filter(isCoded).map((s) => s.level);
   if (solved.length === 0 || !p.peakLevel) return null;
   const peak = getLevel(p.peakLevel);
   const start = getLevel(solved[0]);
@@ -224,7 +225,7 @@ function independenceSentence(p: Profile): string | null {
   if (creativeAlone === 1) return 'את הפתרון היצירתי מצאת לבד, בלי רמז.';
   if (creativeAlone > 1) return `${creativeAlone} פתרונות יצירתיים מצאת לבד, בלי רמז.`;
   if (alone === total) return total === 1 ? 'מצאת אותו לבד, בלי רמז.' : 'כל הפתרונות שלך נמצאו בלי אף רמז.';
-  const aided = p.solutions.filter((s) => s.aided && !s.viaWords && !s.aiDeclared);
+  const aided = p.solutions.filter((s) => s.aided && isCoded(s));
   if (aided.some((s) => s.followedHint)) return 'רמז פתח לך כיוון, ומשם המשכת בכוחות עצמך.';
   return 'ביקשת רמז, ובסוף הלכת לכיוון אחר לגמרי, משלך.';
 }

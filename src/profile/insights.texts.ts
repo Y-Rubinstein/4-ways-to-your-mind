@@ -2,6 +2,7 @@
 // עבר בגוף שני, שנכתב אותו דבר לזכר ולנקבה (החלטה 45). ניסוח זהיר: אלה סימנים, לא אבחנות.
 // לכל סוג שתי וריאציות: עדינה (אות בינוני) וברורה (אות חזק). בלי אימוג'י (החלטה 72).
 import { getLevel, type LevelId } from '../engine/families';
+import { COUNT_WORDS } from './texts';
 
 /** מעל הסף הזה מוצגת הווריאציה הברורה. */
 export const STRONG_TEXT = 0.6;
@@ -16,6 +17,20 @@ export function duration(ms: number): string {
   if (sec < 60) return `${sec} שניות`;
   const min = Math.round(sec / 60);
   return min <= 1 ? 'כדקה' : `כ-${min} דקות`;
+}
+
+/** סף זמן בנוסח של "בתוך..." ו"יותר מ...": "חצי דקה", "דקה", "שתי דקות", "5 דקות". */
+function minutes(ms: number): string {
+  const min = ms / 60_000;
+  if (min === 0.5) return 'חצי דקה';
+  if (min === 1) return 'דקה';
+  if (min === 2) return 'שתי דקות';
+  return min < 1 ? `${Math.round(ms / 1000)} שניות` : `${Math.round(min)} דקות`;
+}
+
+/** מספר בזכר לפני שם עצם ("שני ניסיונות"), ומעבר לטבלה — ספרות. */
+function count(n: number): string {
+  return COUNT_WORDS[n] || String(n);
 }
 
 export const INSIGHT_TEXTS = {
@@ -56,13 +71,13 @@ export const INSIGHT_TEXTS = {
   hintTiming: {
     early: {
       mild: () => 'נראה שכשביקשת רמז, עשית את זה מוקדם, עוד לפני שהתחלת לנסות.',
-      strong: (count: number) =>
-        `הדפוס כאן הוא בקשת כיוון מוקדם. ב-${count} משבצות ביקשת רמז עוד לפני הניסיון הראשון או בתוך חצי דקה. נראה שנוח לך לקבל נקודת פתיחה, ואז להמשיך איתה לבד.`,
+      strong: (slots: number, withinMs: number) =>
+        `הדפוס כאן הוא בקשת כיוון מוקדם. ב-${slots} משבצות ביקשת רמז עוד לפני הניסיון הראשון או בתוך ${minutes(withinMs)}. נראה שנוח לך לקבל נקודת פתיחה, ואז להמשיך איתה לבד.`,
     },
     struggle: {
       mild: () => 'נראה שביקשת רמז רק אחרי שניסית בעצמך לא מעט.',
-      strong: (count: number) =>
-        `הדפוס כאן הוא מאבק לפני עזרה. ב-${count} משבצות ביקשת רמז רק אחרי שני ניסיונות שנפסלו לפחות, או אחרי יותר משתי דקות. נראה שחשוב לך קודם לנסות לבד.`,
+      strong: (slots: number, failures: number, afterMs: number) =>
+        `הדפוס כאן הוא מאבק לפני עזרה. ב-${slots} משבצות ביקשת רמז רק אחרי ${count(failures)} ניסיונות שנפסלו לפחות, או אחרי יותר מ${minutes(afterMs)}. נראה שחשוב לך קודם לנסות לבד.`,
     },
   },
   hintUse: {

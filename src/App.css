@@ -445,24 +445,6 @@
   text-align: left;
 }
 
-.t-kw { color: var(--code-kw); }
-.t-num { color: var(--code-num); }
-.t-op { color: var(--code-op); }
-
-.caret {
-  display: inline-block;
-  width: 0.55em;
-  height: 1.15em;
-  margin-inline-start: 2px;
-  vertical-align: text-bottom;
-  background: var(--signal);
-  animation: blink 1s steps(1) infinite;
-}
-
-@keyframes blink {
-  50% { opacity: 0; }
-}
-
 /* ---------- Feedback ---------- */
 .feedback {
   margin: 0;
@@ -481,15 +463,6 @@
 .feedback.wow { --fb: var(--signal); }
 .feedback.warn { --fb: var(--warn); }
 .feedback.bad { --fb: var(--ink); }
-
-.feedback-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
 /* ---------- Level meter ---------- */
 .meter {
@@ -514,60 +487,6 @@
   font-weight: 500;
 }
 
-/* ---------- Legend ---------- */
-.legend {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: clamp(24px, 5vw, 64px);
-}
-
-.groups,
-.levels {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.groups li {
-  display: grid;
-  grid-template-columns: 20px auto 1fr;
-  align-items: baseline;
-  gap: 14px;
-  padding-block: 12px;
-  border-bottom: 1px solid var(--rule);
-}
-
-.swatch {
-  width: 20px;
-  height: 20px;
-  background: var(--g);
-  align-self: center;
-}
-
-.g-name {
-  font-weight: 600;
-}
-
-.g-fam {
-  font-size: 14px;
-}
-
-.levels li {
-  padding-block: 12px;
-  border-bottom: 1px solid var(--rule);
-}
-
-/* ---------- Footer ---------- */
-.foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding-block: 24px 40px;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
 /* ---------- Narrow screens ---------- */
 @media (max-width: 760px) {
   .topbar-meta {
@@ -575,9 +494,7 @@
   }
 
   .hero-grid,
-  .legend,
-  .slots,
-  .feedback-list {
+  .slots {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -592,13 +509,5 @@
 
   .nick {
     flex: 1 1 100%;
-  }
-
-  .groups li {
-    grid-template-columns: 20px 1fr;
-  }
-
-  .g-fam {
-    grid-column: 2;
   }
 }

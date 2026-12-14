@@ -1,19 +1,21 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import './styles/global.css';
 import './App.css';
 import './components/challenge.css';
 import './components/profile.css';
-import DesignPreview from './DesignPreview';
 import { generateNickname, rerollNickname } from './challenge/nickname';
 import {
   clearLastResult, clearProgress, loadLastResult, loadProgress, saveLastResult, type SavedProgress,
 } from './challenge/progress';
 import { withPrizeChoices, type ChallengeResult } from './challenge/state';
-import { Challenge } from './components/Challenge';
 import { EnvProvider, defaultEnv, useEnv, type ChallengeEnv } from './components/env';
+import { preloadedLazy } from './components/preloadedLazy';
 import { ProfileScreen } from './components/ProfileScreen';
 import { Welcome } from './components/Welcome';
 import { saveResult, updatePrizeChoices } from './community/client';
+
+// מסך האתגר (עם המנוע ו-acorn) נטען בנפרד מהבאנדל הראשי, ומתחיל לרדת כבר במסך הפתיחה.
+const Challenge = preloadedLazy(() => import('./components/Challenge').then((m) => m.Challenge));
 
 type Screen =
   | { name: 'welcome' }
@@ -32,17 +34,19 @@ function Flow() {
 
   if (screen.name === 'challenge') {
     return (
-      <Challenge
-        nickname={nickname}
-        resume={screen.resume}
-        onFinish={(result) => {
-          clearProgress(storage);
-          saveLastResult(storage, result);
-          setOpen(null);
-          void saveResult(result); // שלב 4: שורה אחת ב-Supabase; בלי מפתחות — לא קורה כלום.
-          setScreen({ name: 'result', result });
-        }}
-      />
+      <Suspense fallback={<div className="page" aria-busy="true" />}>
+        <Challenge
+          nickname={nickname}
+          resume={screen.resume}
+          onFinish={(result) => {
+            clearProgress(storage);
+            saveLastResult(storage, result);
+            setOpen(null);
+            void saveResult(result); // שלב 4: שורה אחת ב-Supabase; בלי מפתחות — לא קורה כלום.
+            setScreen({ name: 'result', result });
+          }}
+        />
+      </Suspense>
     );
   }
   if (screen.name === 'result') {
@@ -82,9 +86,8 @@ function Flow() {
   );
 }
 
-/** פתיחה ← אתגר ← סיום. `?design` מציג את תצוגת העיצוב. `env` מוזרק בבדיקות. */
+/** פתיחה ← אתגר ← סיום. `env` מוזרק בבדיקות. */
 export default function App({ env }: { env?: Partial<ChallengeEnv> }) {
-  if (new URLSearchParams(window.location.search).has('design')) return <DesignPreview />;
   return (
     <EnvProvider value={{ ...defaultEnv, ...env }}>
       <Flow />

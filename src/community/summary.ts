@@ -59,8 +59,8 @@ export function summarize(result: ChallengeResult): ResultSummary {
 }
 
 /**
- * ערך שאפשר לשלוח כ-jsonb: בלי undefined ובלי פונקציות. שדות שיתווספו בעתיד
- * (למשל prizeChoices) עוברים כמו שהם.
+ * ערך שאפשר לשלוח כ-jsonb: בלי undefined ובלי פונקציות. כל השדות של ChallengeResult,
+ * כולל prizeChoices, עוברים כמו שהם.
  */
 export function toJson(value: unknown): unknown {
   if (value === undefined) return null;

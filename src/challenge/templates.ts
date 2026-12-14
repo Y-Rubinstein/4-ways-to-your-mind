@@ -1,7 +1,7 @@
 // תבניות "להסביר במילים" (החלטה 49): שלד קוד עם חורים לכל משפחה, ופרמטרים שמחולצים מהטקסט.
 // העיקרון: אנחנו מתרגמים תחביר, לא פותרים במקום המשתמש. המספרים מגיעים ממנו — מהטקסט או מהשלד.
 import type { FamilyId } from '../engine/families';
-import { extractNumbers } from './words';
+import { MIN_WORDS, extractNumbers, matchWords, tokenize } from './words';
 
 export type SkeletonPart = string | { readonly param: string };
 
@@ -80,4 +80,33 @@ export function isComplete(template: Template, values: ParamValues): boolean {
 export function buildCode(template: Template, values: ParamValues): string | null {
   if (!isComplete(template, values)) return null;
   return template.skeleton.replace(/\{(\w+)\}/g, (_, p: string) => String(values[p]));
+}
+
+/** אפשרות אחת ב"לזה התכוונת?": המשפחה, התבנית שלה והמספרים שחולצו מהטקסט. */
+export interface WordsOption {
+  readonly family: FamilyId;
+  readonly template: Template;
+  readonly extracted: ParamValues;
+}
+
+/**
+ * מה עושים עם הסבר במילים (החלטות 47–49):
+ * too-short — פחות מ-MIN_WORDS מילים; no-match — אין משפחה מתאימה, ההסבר נשמר;
+ * no-template — יש כיוון, אבל אין לו תבנית, ההסבר נשמר; confirm — מציגים "לזה התכוונת?".
+ */
+export type WordsPlan =
+  | { readonly kind: 'too-short' }
+  | { readonly kind: 'no-match' }
+  | { readonly kind: 'no-template' }
+  | { readonly kind: 'confirm'; readonly options: readonly WordsOption[] };
+
+export function planWords(text: string): WordsPlan {
+  if (tokenize(text).length < MIN_WORDS) return { kind: 'too-short' };
+  const candidates = matchWords(text);
+  if (candidates.length === 0) return { kind: 'no-match' };
+  const options = candidates.flatMap((family): WordsOption[] => {
+    const template = templateFor(family);
+    return template ? [{ family, template, extracted: extractParams(template, text) }] : [];
+  });
+  return options.length === 0 ? { kind: 'no-template' } : { kind: 'confirm', options };
 }

@@ -1,6 +1,6 @@
 // סולם רמזים: עד שלושה רמזים לכל משבצת, מהכללי לקרוב.
 // כל רמז מכוון לקבוצה שהמשתמש עוד לא ניסה (החלטה 34: הרמזים נרשמים בהיסטוריה).
-import type { GroupId } from '../engine/families';
+import { CORE_GROUPS, type GroupId } from '../engine/families';
 
 export const HINTS_PER_SLOT = 3;
 
@@ -30,11 +30,14 @@ export const HINT_TEXTS: Readonly<Record<GroupId, readonly [string, string, stri
   ],
 };
 
-const CORE_ORDER: readonly GroupId[] = ['math', 'bool', 'struct'];
+/** הקבוצה שהרמז כיוון אליה, למשל "bool" מתוך "bool-2". */
+export function hintGroup(id: HintId): GroupId {
+  return id.split('-')[0] as GroupId;
+}
 
 /** הקבוצה שהרמז הבא יכוון אליה: הראשונה שעוד לא נוסתה, ואם כולן נוסו — פורץ דרך. */
 export function targetGroup(triedGroups: ReadonlySet<GroupId>): GroupId {
-  return CORE_ORDER.find((g) => !triedGroups.has(g)) ?? 'break';
+  return CORE_GROUPS.find((g) => !triedGroups.has(g)) ?? 'break';
 }
 
 /**

@@ -34,9 +34,16 @@ export const IDEA_OF: Readonly<Record<FamilyId, IdeaId>> = {
   breakthrough: 'breakthrough',
 };
 
+const IDEA_BY_ID: ReadonlyMap<IdeaId, Idea> = new Map(IDEAS.map((i) => [i.id, i]));
+
+export function getIdea(id: IdeaId): Idea {
+  const idea = IDEA_BY_ID.get(id);
+  if (!idea) throw new Error(`רעיון לא מוכר: ${id}`);
+  return idea;
+}
+
 export function ideaOf(family: FamilyId): Idea {
-  const id = IDEA_OF[family];
-  return IDEAS.find((i) => i.id === id)!;
+  return getIdea(IDEA_OF[family]);
 }
 
 /**

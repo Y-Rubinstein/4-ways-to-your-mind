@@ -1,6 +1,6 @@
 // מסך הפתיחה: האתגר, הכללים, הכינוי האקראי וכפתור ההתחלה.
 // אם יש אתגר פתוח מהפעם הקודמת — שורה עם "להמשיך" ו"להתחיל מחדש" (החלטה 78).
-import { Swap, Topbar } from './bits';
+import { RichText, Swap, Topbar } from './bits';
 import { PrivacyNote } from '../community/PrivacyNote';
 import { UI_TEXTS } from '../challenge/texts';
 
@@ -45,22 +45,19 @@ export function Welcome({ nickname, onReroll, onStart, resume }: WelcomeProps) {
       <main>
         <section className="hero">
           <p className="eyebrow mono">
-            <span className="idx">01</span> אתגר אחד, ארבעה פתרונות
+            <span className="idx">01</span> {UI_TEXTS.welcomeEyebrow}
           </p>
-          <h1 className="display">ארבע דרכים</h1>
+          <h1 className="display">{UI_TEXTS.appName}</h1>
 
           <div className="hero-grid">
             <div className="hero-copy">
               <p className="lead">
-                כתבו פונקציה שמקבלת <span className="num">5</span> או <span className="num">7</span> ומחזירה את
-                השני.
-                <br />
-                אחר כך עוד אחת, ועוד שתיים. כל אחת בדרך אחרת.
+                <RichText parts={UI_TEXTS.welcomeLead} />
               </p>
 
               <div className="banned">
-                <span className="banned-label mono">אסור:</span>
-                <ul aria-label="אסור להשתמש">
+                <span className="banned-label mono">{UI_TEXTS.bannedLabel}</span>
+                <ul aria-label={UI_TEXTS.bannedAria}>
                   {BANNED.map((r) => (
                     <li key={r} className="mono" dir="ltr">
                       {r}
@@ -73,22 +70,22 @@ export function Welcome({ nickname, onReroll, onStart, resume }: WelcomeProps) {
 
               <div className="start">
                 <div className="nick">
-                  <span className="nick-label mono">הכינוי שלך</span>
+                  <span className="nick-label mono">{UI_TEXTS.nicknameLabel}</span>
                   <span className="nick-value" aria-live="polite" data-testid="nickname">
                     {nickname}
                   </span>
-                  <button type="button" className="nick-reroll mono" aria-label="כינוי אחר" onClick={onReroll}>
+                  <button type="button" className="nick-reroll mono" aria-label={UI_TEXTS.nicknameReroll} onClick={onReroll}>
                     ↻
                   </button>
                 </div>
                 <button type="button" className="btn-primary" onClick={onStart}>
-                  <span>מתחילים</span>
+                  <span>{UI_TEXTS.start}</span>
                   <span className="btn-arrow" aria-hidden="true">
                     ←
                   </span>
                 </button>
               </div>
-              <p className="privacy muted">בלי שם, בלי מייל. רק כינוי, והוא מוגרל.</p>
+              <p className="privacy muted">{UI_TEXTS.privacy}</p>
               <PrivacyNote />
             </div>
 

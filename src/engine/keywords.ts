@@ -1,4 +1,4 @@
-// שכבה 2 (החלטות 9, 32, 50): מילות מפתח — גיבוי כשהניתוח המבני לא זיהה דבר.
+// שכבה 2 (החלטות 9, 32, 60): מילות מפתח — גיבוי כשהניתוח המבני לא זיהה דבר.
 // נבדק רק הקוד עצמו: טוקנים של acorn, בלי הערות, בלי מחרוזות ובלי שמות שהמשתמש הצהיר עליהם.
 import { tokenizer, type Token } from 'acorn';
 import type { FamilyId } from './families';
@@ -95,8 +95,4 @@ export function keywordFamilies(source: string, declared: ReadonlySet<string> = 
     if (list.some((_, i) => matchers.some((m) => m(list, i)))) found.push(family);
   }
   return found;
-}
-
-export function classifyByKeywords(source: string, declared: ReadonlySet<string> = new Set()): FamilyId | null {
-  return keywordFamilies(source, declared)[0] ?? null;
 }

@@ -2,20 +2,18 @@
 // מחליף את המסך הזמני של החלטה 39. בלי אימוג'י: סימני קבוצה, מד רמה וחותמות (החלטה 72).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChallengeResult, PrizeChoice } from '../challenge/state';
-import { getFamily, getGroup, type GroupId } from '../engine/families';
+import { CORE_GROUPS, getFamily, getGroup } from '../engine/families';
 import { summaryHeadline } from '../profile/headlines';
-import { IDEAS } from '../profile/ideas';
+import { getIdea } from '../profile/ideas';
 import { buildInsights, pickTopInsights, type Insight } from '../profile/insights';
 import { isOpened, keysLeft, openPrize, prizeCardsFor, prizeKeys, type PrizeCard } from '../profile/prizes';
-import { buildProfile, type Profile } from '../profile/profile';
+import { buildProfile, isCoded, type Profile } from '../profile/profile';
 import {
   ARCHETYPES, BADGES, PACE_LABELS, PROFILE_TEXTS as T, TRANSITION_LABELS, describeProfile,
 } from '../profile/texts';
 import { BlankMark, GroupMark, KeyMark, LevelMeter, Topbar, formatDuration } from './bits';
 import { useActiveClock } from './env';
 import { CommunityPanel } from '../community/CommunityPanel';
-
-const CORE: readonly GroupId[] = ['math', 'bool', 'struct'];
 
 function Metric({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -31,7 +29,7 @@ function Breadth({ profile }: { profile: Profile }) {
   return (
     <Metric title={T.breadth}>
       <div className="breadth" role="img" aria-label={`${T.breadth}: ${T.breadthOf(count)}`}>
-        {CORE.map((g) => (
+        {CORE_GROUPS.map((g) => (
           <GroupMark key={g} group={g} off={!groups.includes(g)} />
         ))}
       </div>
@@ -78,7 +76,7 @@ function Ideas({ profile }: { profile: Profile }) {
       {ideas > 0 && (
         <ul className="idea-chips">
           {profile.ideaBreadth.ideas.map((id) => (
-            <li key={id}>{IDEAS.find((i) => i.id === id)?.name}</li>
+            <li key={id}>{getIdea(id).name}</li>
           ))}
         </ul>
       )}
@@ -93,7 +91,7 @@ function Independence({ profile }: { profile: Profile }) {
       {total > 0 ? (
         <>
           <ul className="independence" aria-label={T.independenceOf(alone, total)}>
-            {profile.solutions.filter((s) => !s.viaWords && !s.aiDeclared).map((s) => (
+            {profile.solutions.filter(isCoded).map((s) => (
               <li key={s.slot} className={s.aided ? 'aided' : 'alone'}>
                 <span className="mono">{s.slot + 1}</span> {s.aided ? T.aided : T.alone}
               </li>
@@ -230,10 +228,10 @@ function Prizes({
     <section className="block" aria-labelledby="prizes-title">
       <h3 id="prizes-title" className="section-title">{T.prizesTitle}</h3>
       {cards.length === 0 ? (
-        <p className="muted prizes-sub">{T.prizesEmpty}</p>
+        <p className="muted section-sub">{T.prizesEmpty}</p>
       ) : (
         <>
-          <p className="muted prizes-sub">{result.solutions.length > 0 ? T.prizesSub : T.prizesSubNone}</p>
+          <p className="muted section-sub">{result.solutions.length > 0 ? T.prizesSub : T.prizesSubNone}</p>
           <p className="keys" role="status">
             <span className="keys-row" aria-hidden="true">
               {Array.from({ length: keys }, (_, i) => (
@@ -278,15 +276,15 @@ export function ProfileScreen({
   const archetype = ARCHETYPES[profile.archetype];
   const headline = summaryHeadline(profile);
   const sentences = describeProfile(profile);
-  const archetypeGroup = profile.solutions.find((s) => !s.aiDeclared && getGroup(s.group).isCore)?.group ?? profile.instinct?.group;
+  const archetypeGroup = profile.leadGroup;
 
   const [openedAt] = useState(() => clock.active());
-  const [prizeChoices, setPrizeChoices] = useState<readonly PrizeChoice[]>(() => result.prizeChoices ?? []);
+  const [prizeChoices, setPrizeChoices] = useState<readonly PrizeChoice[]>(() => result.prizeChoices);
   const [justOpened, setJustOpened] = useState<PrizeCard | null>(null);
-  // Prize insights depend on the live choices, so they come from state, not result (specs/stage-5/insights.md).
+  // תובנות הפרס תלויות בבחירות החיות, ולכן הן נלקחות מה-state ולא מ-result (specs/stage-5/insights.md).
   const insights = useMemo(
-    () => pickTopInsights(buildInsights(result, { prizeChoices })),
-    [result, prizeChoices],
+    () => pickTopInsights(buildInsights(result, { prizeChoices, profile })),
+    [result, prizeChoices, profile],
   );
   const pathInsights = insights.filter((i) => !i.kind.startsWith('prize-'));
   const prizeInsights = insights.filter((i) => i.kind.startsWith('prize-'));
@@ -396,7 +394,7 @@ export function ProfileScreen({
         {profile.explanations.length > 0 && (
           <section className="block" aria-labelledby="explanations-title">
             <h3 id="explanations-title" className="section-title">{T.explanationsTitle}</h3>
-            <p className="muted prizes-sub">{T.explanationsSub}</p>
+            <p className="muted section-sub">{T.explanationsSub}</p>
             <ul className="explanations">
               {profile.explanations.map((e, i) => (
                 <li key={i}>
@@ -425,13 +423,13 @@ export function ProfileScreen({
   );
 }
 
-/** Insights are signals, not diagnoses; strength and evidence stay internal. */
+/** תובנות הן סימנים, לא אבחנות: העוצמה והנתונים שמאחוריהן נשארים פנימיים. */
 function InsightList({ id, title, sub, items }: { id: string; title: string; sub?: string; items: readonly Insight[] }) {
   if (items.length === 0) return null;
   return (
     <section className="block" aria-labelledby={id}>
       <h3 id={id} className="section-title">{title}</h3>
-      {sub && <p className="muted prizes-sub">{sub}</p>}
+      {sub && <p className="muted section-sub">{sub}</p>}
       <ul className="insights">
         {items.map((i) => (
           <li key={i.id} data-kind={i.kind}>{i.text}</li>

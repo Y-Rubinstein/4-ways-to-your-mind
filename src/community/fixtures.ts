@@ -39,7 +39,6 @@ export function makeResult(overrides: Partial<ChallengeResult> = {}): ChallengeR
     attempt(0, 'x == 5 ? 7 : 5', { kind: 'disguised', message: 'תנאי מוסווה', what: '? :' }, 10_000),
     ...solutions.map((s, i) => attempt(s.slot, s.code, accepted(s), 30_000 * (i + 1))),
   ];
-  // prizeChoices נוסף ל-ChallengeResult בשלב 3; ה-cast שומר על הבדיקות גם אם הצורה שלו תשתנה.
   return {
     prizeChoices: [],
     nickname: 'ינשוף־כתום־42',
@@ -56,5 +55,5 @@ export function makeResult(overrides: Partial<ChallengeResult> = {}): ChallengeR
     explanations: [],
     nudges: [],
     ...overrides,
-  } as ChallengeResult;
+  };
 }

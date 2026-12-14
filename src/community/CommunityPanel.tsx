@@ -1,6 +1,6 @@
 // ההשוואה לקהילה בפרופיל (החלטות 13, 66): מקוריות אמיתית ואחוזון, רוחב מול מקוריות,
 // מי מצא כל משפחה, ופילוח. רק סטטיסטיקה מצטברת — בלי קוד ובלי כינויים של אחרים.
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import type { ChallengeResult } from '../challenge/state';
 import { LEVELS, getFamily } from '../engine/families';
 import { ARCHETYPES } from '../profile/texts';
@@ -11,7 +11,7 @@ import {
 } from './stats';
 import { summarize } from './summary';
 import { COMMUNITY_TEXTS as T } from './texts';
-import { IDEAS } from '../profile/ideas';
+import { getIdea } from '../profile/ideas';
 import './community.css';
 
 // Recharts נטען רק כשיש מה להציג.
@@ -27,7 +27,10 @@ interface CommunityPanelProps {
   readonly configured?: boolean;
 }
 
-export function CommunityPanel({ result, load = fetchCommunityStats, configured = isCommunityConfigured() }: CommunityPanelProps) {
+/** ב-memo: פתיחת כרטיס פרס מרנדרת את הפרופיל מחדש, אבל ההשוואה לקהילה לא תלויה בבחירות. */
+export const CommunityPanel = memo(function CommunityPanel({
+  result, load = fetchCommunityStats, configured = isCommunityConfigured(),
+}: CommunityPanelProps) {
   const [state, setState] = useState<Load>('loading');
 
   useEffect(() => {
@@ -61,7 +64,7 @@ export function CommunityPanel({ result, load = fetchCommunityStats, configured 
       )}
     </section>
   );
-}
+});
 
 function Comparison({ result, stats }: { result: ChallengeResult; stats: CommunityStats }) {
   const mine = useMemo(() => summarize(result), [result]);
@@ -79,7 +82,7 @@ function Comparison({ result, stats }: { result: ChallengeResult; stats: Communi
     .filter((id) => id !== 'breakthrough')
     .map((id) => ({ id, share: shareOf(stats.ideas[id], stats.total) }))
     .sort((a, b) => a.share - b.share)
-    .map(({ id, share }) => T.ideaSentence(formatPercent(share), IDEAS.find((i) => i.id === id)?.name ?? id));
+    .map(({ id, share }) => T.ideaSentence(formatPercent(share), getIdea(id).name));
 
   const archetypeRows = distribution(
     stats.archetypes,

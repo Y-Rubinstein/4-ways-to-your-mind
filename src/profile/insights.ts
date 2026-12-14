@@ -1,14 +1,12 @@
 // תובנות אבחוניות: סימנים לסגנון החשיבה מתוך המסלול המלא (החלטה 34, specs/stage-5/insights.md).
 // פונקציות טהורות, בלי React. מחשבות רק מנתונים שכבר נשמרים ב-ChallengeResult,
 // ומחזירות סיכומים בלבד: בלי קוד, בלי טקסט חופשי של המשתמש ובלי רצף הקשות.
-import type { Attempt, ChallengeResult, PrizeChoice } from '../challenge/state';
-import type { HintId } from '../challenge/hints';
-import { getFamily, getLevel, type FamilyId, type GroupId, type LevelId } from '../engine/families';
+import { isWithdrawn, type Attempt, type ChallengeResult, type PrizeChoice } from '../challenge/state';
+import { hintGroup } from '../challenge/hints';
+import { getFamily, getLevel, type FamilyId, type LevelId } from '../engine/families';
 import { IDEA_OF, type IdeaId } from './ideas';
-import { buildProfile, type SolutionInsight } from './profile';
+import { buildProfile, isCoded, type Profile, type SolutionSummary } from './profile';
 import { INSIGHT_TEXTS as T, STRONG_TEXT } from './insights.texts';
-
-export type { PrizeChoice };
 
 export type InsightKind =
   | 'trajectory'
@@ -36,14 +34,17 @@ export interface Insight {
   readonly evidence: Readonly<Record<string, EvidenceValue>>;
 }
 
-// ---- ספים (הצעות להחלטה, specs/stage-5/insights.md) ----
+// ---- ספים (החלטה 75, specs/stage-5/insights.md) ----
 
 /** pickTopInsights לא מציגה תובנה חלשה מזה. */
 export const MIN_STRENGTH = 0.35;
 /** כמה פתרונות בקוד צריך כדי לדבר על כיוון מסלול. */
 export const TRAJECTORY_MIN = 3;
-/** ניסיונות שנחשבים "נפסל" לעניין התגובה לכישלון. */
-export const FAILURE_KINDS: ReadonlySet<string> = new Set(['similar', 'broken', 'disguised', 'banned']);
+/**
+ * "נפסל" לעניין התגובה לכישלון: ניסיון שאפשר לתקן או לעזוב, כולל "דומה מדי".
+ * שונה בכוונה מ"נפסלו" במדד ההתמדה (profile.ts), שלא סופר "דומה מדי" וכן סופר תחביר וחסום.
+ */
+export const FAILURE_RESPONSE_KINDS: ReadonlySet<string> = new Set(['similar', 'broken', 'disguised', 'banned']);
 /** מרחק עריכה יחסי: עד כאן "תיקון קטן", ומכאן ומעלה "כיוון אחר". ביניהם — לא נספר. */
 export const REFINE_MAX_DISTANCE = 0.4;
 export const PIVOT_MIN_DISTANCE = 0.6;
@@ -63,6 +64,12 @@ export const PROBE_MS = 15_000;
 export const PACE_TREND_RATIO = 1.67;
 /** תבנית "שולטת" כשהיא לפחות שני שלישים מהמקרים. */
 export const DOMINANT_RATIO = 2 / 3;
+/** מרחק העריכה משווה עד כמה תווים מכל צד (אחרי כיווץ רווחים). */
+export const EDIT_DISTANCE_MAX_CHARS = 400;
+/** "בדיקה" מוקדמת: עוצמה של משבצת אחת (מתחת לסף ההצגה), ושל כמה משבצות: בסיס ועוד תוספת לכל משבצת. */
+export const PROBE_SINGLE_STRENGTH = 0.3;
+export const PROBE_BASE_STRENGTH = 0.4;
+export const PROBE_STRENGTH_PER_SLOT = 0.1;
 
 // ---- עזרים ----
 
@@ -94,22 +101,14 @@ function make(kind: InsightKind, variant: string, strength: number, text: string
   return { id: `${kind}:${variant}`, kind, variant, strength: round2(clamp01(strength)), text, evidence };
 }
 
-function isWithdrawn(a: Attempt): boolean {
-  return a.verdict.kind === 'withdrawn';
-}
-
-function hintGroup(id: HintId): GroupId {
-  return id.split('-')[0] as GroupId;
-}
-
 function familyOf(a: Attempt): FamilyId | null {
   const v = a.verdict;
   return v.kind === 'accepted' || v.kind === 'similar' ? v.family : null;
 }
 
-/** מרחק עריכה (Levenshtein) חלקי האורך הגדול. רווחים מכווצים; עד 400 תווים לכל צד. */
+/** מרחק עריכה (Levenshtein) חלקי האורך הגדול. רווחים מכווצים; עד EDIT_DISTANCE_MAX_CHARS תווים לכל צד. */
 export function relativeEditDistance(a: string, b: string): number {
-  const norm = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 400);
+  const norm = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, EDIT_DISTANCE_MAX_CHARS);
   const x = norm(a);
   const y = norm(b);
   const longest = Math.max(x.length, y.length);
@@ -144,7 +143,7 @@ export function trajectoryShape(levels: readonly LevelId[]): { shape: Trajectory
   return { shape: steps[0] > 0 ? 'deepening' : 'dive-then-simplify', turns };
 }
 
-function trajectory(coded: readonly SolutionInsight[]): Insight | null {
+function trajectory(coded: readonly SolutionSummary[]): Insight | null {
   const levels = coded.map((s) => s.level);
   const found = trajectoryShape(levels);
   if (!found) return null;
@@ -197,7 +196,7 @@ export function failureReaction(failed: Attempt, next: Attempt): FailureReaction
 }
 
 /** ניסיון שנכתב בקוד על ידי המשתמש: לא הוחלף, לא במילים ולא בעבודה עם AI. */
-function ownCodeAttempt(a: Attempt): boolean {
+function isSelfWrittenAttempt(a: Attempt): boolean {
   return !isWithdrawn(a) && !a.viaWords && !a.aiDeclared;
 }
 
@@ -206,9 +205,9 @@ function failureResponse(history: readonly Attempt[]): Insight | null {
   let refines = 0;
   let unclear = 0;
   history.forEach((failed, i) => {
-    if (!FAILURE_KINDS.has(failed.verdict.kind) || !ownCodeAttempt(failed)) return;
-    const next = history.slice(i + 1).find((a) => a.slot === failed.slot && !isWithdrawn(a));
-    if (!next || !ownCodeAttempt(next)) return;
+    if (!FAILURE_RESPONSE_KINDS.has(failed.verdict.kind) || !isSelfWrittenAttempt(failed)) return;
+    const next = history.find((a, j) => j > i && a.slot === failed.slot && !isWithdrawn(a));
+    if (!next || !isSelfWrittenAttempt(next)) return;
     const reaction = failureReaction(failed, next);
     if (reaction === 'pivot') pivots++;
     else if (reaction === 'refine') refines++;
@@ -285,15 +284,15 @@ function hintTimingInsight(result: ChallengeResult): Insight | null {
   const evidence = { early, struggle, middle };
   return early >= struggle
     ? make('hint-timing', 'early', strength,
-      pickText(strength, T.hintTiming.early.mild, T.hintTiming.early.strong, early), evidence)
+      pickText(strength, T.hintTiming.early.mild, T.hintTiming.early.strong, early, EARLY_HINT_MS), evidence)
     : make('hint-timing', 'struggle', strength,
-      pickText(strength, T.hintTiming.struggle.mild, T.hintTiming.struggle.strong, struggle), evidence);
+      pickText(strength, T.hintTiming.struggle.mild, T.hintTiming.struggle.strong, struggle, STRUGGLE_HINT_FAILURES, STRUGGLE_HINT_MS), evidence);
 }
 
 // ---- 4. ניצול רמז ----
 
-function hintUse(own: readonly SolutionInsight[]): Insight | null {
-  const aided = own.filter((s) => s.aided);
+function hintUse(withoutAi: readonly SolutionSummary[]): Insight | null {
+  const aided = withoutAi.filter((s) => s.aided);
   if (aided.length === 0) return null;
   // followedHint: אחד הרמזים שנחשפו במשבצת כיוון לקבוצה של הפתרון (profile.ts).
   const followed = aided.filter((s) => s.followedHint).length;
@@ -319,10 +318,10 @@ function hintUse(own: readonly SolutionInsight[]): Insight | null {
 
 // ---- 5. כרטיסי פרס ----
 
-function prizeDirection(choices: readonly PrizeChoice[], own: readonly SolutionInsight[]): Insight | null {
-  if (choices.length === 0 || own.length === 0) return null;
-  const families = new Set<FamilyId>(own.map((s) => s.family));
-  const ideas = new Set<IdeaId>(own.map((s) => s.idea).filter((i) => i !== 'breakthrough'));
+function prizeDirection(choices: readonly PrizeChoice[], withoutAi: readonly SolutionSummary[]): Insight | null {
+  if (choices.length === 0 || withoutAi.length === 0) return null;
+  const families = new Set<FamilyId>(withoutAi.map((s) => s.family));
+  const ideas = new Set<IdeaId>(withoutAi.map((s) => s.idea).filter((i) => i !== 'breakthrough'));
   const near = choices.filter((c) => families.has(c.familyId) || ideas.has(IDEA_OF[c.familyId])).length;
   const far = choices.length - near;
   const total = choices.length;
@@ -358,15 +357,15 @@ function prizePace(choices: readonly PrizeChoice[]): Insight | null {
 // ---- 6. אותות נוספים ----
 
 /** 0 = אותה קבוצה, 1 = קבוצה אחרת באותו רעיון, 2 = קבוצה אחרת ורעיון אחר. */
-export function stepDistance(a: SolutionInsight, b: SolutionInsight): 0 | 1 | 2 {
+export function stepDistance(a: SolutionSummary, b: SolutionSummary): 0 | 1 | 2 {
   if (a.group === b.group) return 0;
   if (a.idea === b.idea && a.idea !== 'breakthrough') return 1;
   return 2;
 }
 
-function stepDistanceInsight(own: readonly SolutionInsight[]): Insight | null {
-  if (own.length < 3) return null;
-  const distances = own.slice(1).map((s, i) => stepDistance(own[i], s));
+function stepDistanceInsight(withoutAi: readonly SolutionSummary[]): Insight | null {
+  if (withoutAi.length < 3) return null;
+  const distances = withoutAi.slice(1).map((s, i) => stepDistance(withoutAi[i], s));
   const pairs = distances.length;
   const near = distances.filter((d) => d === 0).length;
   const far = distances.filter((d) => d === 2).length;
@@ -385,8 +384,8 @@ function stepDistanceInsight(own: readonly SolutionInsight[]): Insight | null {
   return null;
 }
 
-function hiddenEquivalence(own: readonly SolutionInsight[]): Insight | null {
-  const equivalent = own.filter((s) => s.equivalentTo !== null);
+function hiddenEquivalence(withoutAi: readonly SolutionSummary[]): Insight | null {
+  const equivalent = withoutAi.filter((s) => s.equivalentTo !== null);
   const count = equivalent.length;
   if (count === 0) return null;
   const evidence = { count, slots: equivalent.map((s) => s.slot + 1) };
@@ -399,7 +398,7 @@ function hiddenEquivalence(own: readonly SolutionInsight[]): Insight | null {
 function earlyProbe(history: readonly Attempt[]): Insight | null {
   const slots = new Set<number>();
   for (const a of history) {
-    if (slots.has(a.slot) || !ownCodeAttempt(a)) continue;
+    if (slots.has(a.slot) || !isSelfWrittenAttempt(a)) continue;
     const firstInSlot = history.find((h) => h.slot === a.slot && !isWithdrawn(h));
     if (firstInSlot !== a) continue;
     if ((a.verdict.kind === 'broken' || a.verdict.kind === 'syntax') && a.msFromSlotStart < PROBE_MS && !a.paste) {
@@ -408,13 +407,13 @@ function earlyProbe(history: readonly Attempt[]): Insight | null {
   }
   const count = slots.size;
   if (count === 0) return null;
-  const strength = count === 1 ? 0.3 : 0.4 + 0.1 * count;
+  const strength = count === 1 ? PROBE_SINGLE_STRENGTH : PROBE_BASE_STRENGTH + PROBE_STRENGTH_PER_SLOT * count;
   return make('early-probe', 'probe', strength,
     pickText(strength, T.earlyProbe.probe.mild, T.earlyProbe.probe.strong, count, PROBE_MS),
     { slots: [...slots].map((s) => s + 1), withinMs: PROBE_MS });
 }
 
-function paceTrend(coded: readonly SolutionInsight[]): Insight | null {
+function paceTrend(coded: readonly SolutionSummary[]): Insight | null {
   if (coded.length < 3) return null;
   const times = coded.map((s) => Math.max(1, s.msFromSlotStart));
   const first = times[0];
@@ -448,23 +447,28 @@ function paceTrend(coded: readonly SolutionInsight[]): Insight | null {
 /**
  * כל התובנות שיש להן נתונים, כל אחת עם עוצמה. לא ממיינת ולא מסננת: זה תפקיד pickTopInsights.
  * `opts.prizeChoices` גובר על `result.prizeChoices` (המסך מחזיק את הבחירות לפני שהן נשמרות).
+ * `opts.profile` — הפרופיל של אותה תוצאה, אם כבר חושב, כדי לא לבנות אותו שוב.
  */
-export function buildInsights(result: ChallengeResult, opts?: { prizeChoices?: readonly PrizeChoice[] }): Insight[] {
-  const profile = buildProfile(result);
-  // own: בלי עבודה עם AI (החלטה 50). coded: גם בלי פתרונות במילים, שאין להם רמה (החלטה 48).
-  const own = profile.solutions.filter((s) => !s.aiDeclared);
-  const coded = own.filter((s) => !s.viaWords);
+export function buildInsights(
+  result: ChallengeResult,
+  opts?: { prizeChoices?: readonly PrizeChoice[]; profile?: Profile },
+): Insight[] {
+  const profile = opts?.profile ?? buildProfile(result);
+  // withoutAi: בלי עבודה עם AI (החלטה 50). coded: גם בלי פתרונות במילים, שאין להם רמה (החלטה 48).
+  const withoutAi = profile.solutions.filter((s) => !s.aiDeclared);
+  const coded = profile.solutions.filter(isCoded);
+  // תוצאה ישנה בלי prizeChoices: אין תובנות פרס, ואין קריסה.
   const choices = opts?.prizeChoices ?? result.prizeChoices ?? [];
 
   const process = [failureResponse(result.history), hintTimingInsight(result), earlyProbe(result.history)];
   // פחות מ-2 פתרונות: אין מסלול לדבר עליו. נשארים רק סימני תהליך מתוך הניסיונות.
-  const path = own.length < 2 ? [] : [
+  const path = withoutAi.length < 2 ? [] : [
     trajectory(coded),
-    hintUse(own),
-    prizeDirection(choices, own),
+    hintUse(withoutAi),
+    prizeDirection(choices, withoutAi),
     prizePace(choices),
-    stepDistanceInsight(own),
-    hiddenEquivalence(own),
+    stepDistanceInsight(withoutAi),
+    hiddenEquivalence(withoutAi),
     paceTrend(coded),
   ];
   return [...path, ...process].filter((i): i is Insight => i !== null);

@@ -2,7 +2,7 @@ import { analyze } from '../engine/analyze';
 import { syncExecutor } from '../engine/execute';
 import { describeVerdict } from './feedback';
 import {
-  createChallenge, finishChallenge, previousForEngine, recordAttempt, recordExplanation, wordSlotsUsed,
+  createChallenge, finishChallenge, previousForEngine, recordAttempt, recordExplanation,
   type ChallengeState,
 } from './state';
 import { buildCode, extractParams, isComplete, skeletonParts, templateFor } from './templates';
@@ -142,7 +142,7 @@ describe('החלטות 48, 49: ניסיון במילים בהיסטוריה', ()
     s = await wordsAttempt(s, 1, 'x => x ^ 2', 2000);
     s = await wordsAttempt(s, 2, 'x => ({5: 7, 7: 5})[x]', 3000);
     s = await wordsAttempt(s, 3, 'x => (x + 2) % 4 + 4', 4000);
-    expect(wordSlotsUsed(s)).toBe(4);
+    expect(s.accepted).toHaveLength(4);
     expect(s.accepted.every((a) => a.viaWords)).toBe(true);
   });
 

@@ -5,8 +5,6 @@
 import type { AcceptedSolution, PrizeChoice } from '../challenge/state';
 import { FAMILIES, LEVELS, getFamily, type FamilyId, type GroupId, type LevelId } from '../engine/families';
 
-export type { PrizeChoice };
-
 type CoreFamilyId = Exclude<FamilyId, 'breakthrough'>;
 
 /** הרעיון של המשפחה בשורה אחת. מוצג על כרטיס פתוח. */

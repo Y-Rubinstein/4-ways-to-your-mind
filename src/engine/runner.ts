@@ -1,7 +1,7 @@
-// מריץ קוד ב-Web Worker עם מגבלת זמן (PLAN שלב 1, החלטות 30, 44). לא נבדק ב-jsdom (אין Worker).
-// החלטה 44: Worker חדש לכל ניתוח, שנעצר (terminate) מיד אחרי ההרצה — כך שינוי של prototype,
+// מריץ קוד ב-Web Worker עם מגבלת זמן (PLAN שלב 1, החלטות 30, 54). לא נבדק ב-jsdom (אין Worker).
+// החלטה 54: Worker חדש לכל ניתוח, שנעצר (terminate) מיד אחרי ההרצה — כך שינוי של prototype,
 // טיימר שנשאר או כל מצב אחר שפתרון השאיר לא דולפים לפתרון הבא.
-import { failedResult, type Executor, type RunResult } from './execute';
+import { failedResult, type Executor, type RunResult } from './run';
 import type { WorkerRequest } from './worker';
 
 export const TIME_LIMIT_MS = 1000;

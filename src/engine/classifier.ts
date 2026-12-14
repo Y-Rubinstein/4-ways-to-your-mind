@@ -1,9 +1,9 @@
 // הסיווג בשלוש שכבות (החלטה 9): עץ תחביר ← מילות מפתח ← פורץ דרך.
-// לפני הסיווג העץ מנורמל (החלטה 47), והכלים נספרים רק במסלול של x (החלטה 46).
+// לפני הסיווג העץ מנורמל (החלטה 57), והכלים נספרים רק במסלול של x (החלטה 56).
 import { declaredNames, type Program } from './ast';
 import type { FamilyId, LevelId } from './families';
 import { extractFeatures, type Features } from './features';
-import { analyzeFlow } from './flow';
+import { analyzeFlow, type Flow } from './flow';
 import { keywordFamilies } from './keywords';
 import { detectLevel } from './levels';
 import { normalize } from './normalize';
@@ -24,19 +24,14 @@ export function structuralFamilies(f: Features): FamilyId[] {
   return found;
 }
 
-/** שכבה 1: המשפחה הראשית. null אם לא זוהה דבר. */
-export function classifyByStructure(f: Features): FamilyId | null {
-  return structuralFamilies(f)[0] ?? null;
-}
-
-/** כלי שהוא חלק מהטכניקה של המשפחה הראשית, ולכן אינו "כלי שני" (החלטה 51). */
+/** כלי שהוא חלק מהטכניקה של המשפחה הראשית, ולכן אינו "כלי שני" (החלטה 61). */
 const SUBSUMED: Partial<Record<FamilyId, readonly FamilyId[]>> = {
   'digit-sum': ['modulo', 'constant-product'],
   'binary-digit-flip': ['xor-bits'],
 };
 
 /**
- * החלטה 51: כלי שני משמעותי במסלול של x. חיבור/חיסור לא נחשב — הוא הדבק של כמעט כל פתרון.
+ * החלטה 61: כלי שני משמעותי במסלול של x. חיבור/חיסור לא נחשב — הוא הדבק של כמעט כל פתרון.
  */
 export function secondaryOf(families: readonly FamilyId[]): FamilyId | null {
   const [primary, ...rest] = families;
@@ -49,15 +44,21 @@ export interface Classification {
   readonly family: FamilyId;
   readonly level: LevelId;
   readonly layer: 1 | 2 | 3;
-  /** כלי שני משמעותי במסלול של x (החלטה 51) */
+  /** כלי שני משמעותי במסלול של x (החלטה 61) */
   readonly secondaryFamily: FamilyId | null;
-  /** החלטה 50: כמה משפחות מתחרות בחוזק דומה — הספק לטובת המשתמש, ולכן אין "דומה מדי" */
+  /** החלטה 60: כמה משפחות מתחרות בחוזק דומה — הספק לטובת המשתמש, ולכן אין "דומה מדי" */
   readonly ambiguous: boolean;
 }
 
-export function classify(program: Program, source: string): Classification {
-  const normalized = normalize(program);
-  const features = extractFeatures(normalized, analyzeFlow(normalized));
+/** העץ המנורמל וניתוח הזרימה, אם כבר חושבו בבדיקה הסטטית (`inspect` ב-rules.ts). */
+export interface Prepared {
+  readonly normalized: Program;
+  readonly flow: Flow;
+}
+
+export function classify(program: Program, source: string, prepared?: Prepared): Classification {
+  const normalized = prepared?.normalized ?? normalize(program);
+  const features = extractFeatures(normalized, prepared?.flow ?? analyzeFlow(normalized));
   const structural = structuralFamilies(features);
   if (structural.length > 0) {
     const family = structural[0];

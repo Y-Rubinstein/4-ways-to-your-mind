@@ -3,6 +3,9 @@ import type { Executor, RunResult, RunValue } from './execute';
 
 export const FINGERPRINT_INPUTS: number[] = Array.from({ length: 21 }, (_, i) => i);
 
+/** סטייה מותרת בין שני ערכים מספריים: בבדיקה מול 7 ו-5 (החלטה 31) ובטביעת האצבע (החלטה 26). */
+export const TOLERANCE = 1e-9;
+
 /** פלט מספרי לכל קלט 0–20; null כשהפלט אינו מספר סופי (שגיאה, undefined, NaN...). */
 export type Fingerprint = readonly (number | null)[];
 

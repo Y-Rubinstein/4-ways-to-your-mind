@@ -1,5 +1,5 @@
 // בדיקות סטטיות על כל הקוד (כולל פונקציות עזר): תחביר ← בטיחות ← אסור ← מוסווה.
-// החלטות 2, 3, 10, 25, 28, 29, 43, 45.
+// החלטות 2, 3, 10, 25, 28, 29, 53, 55.
 // שני מעברים: על העץ כפי שנכתב (if/switch/השוואה, טרנרי, לולאות — כללים ליטרליים),
 // ועל העץ המנורמל (בטיחות ותנאי מוסווה לפי מה שהקוד עושה, לא לפי איך שהוא כתוב).
 import {
@@ -16,13 +16,13 @@ export type RuleFinding =
   | { kind: 'banned'; message: string; what: string }
   | { kind: 'disguised'; message: string; what: string };
 
-/** החלטות 25, 43: מזהים שנותנים גישה לרשת, להרצת קוד, לסביבה, לטיימרים או לשרשרת הפרוטוטייפ. */
+/** החלטות 25, 53: מזהים שנותנים גישה לרשת, להרצת קוד, לסביבה, לטיימרים או לשרשרת הפרוטוטייפ. */
 export const UNSAFE_IDENTIFIERS: ReadonlySet<string> = new Set([
   'eval', 'Function', 'fetch', 'XMLHttpRequest', 'importScripts', 'postMessage', 'self',
   'globalThis', 'window', 'document', 'WebSocket', 'require', 'process', 'Worker',
   'Reflect', 'Proxy', 'setTimeout', 'setInterval', 'queueMicrotask',
 ]);
-/** החלטות 25, 43: מאפיינים שמובילים לבנאי Function או לשרשרת הפרוטוטייפ. */
+/** החלטות 25, 53: מאפיינים שמובילים לבנאי Function או לשרשרת הפרוטוטייפ. */
 export const UNSAFE_PROPERTIES: ReadonlySet<string> = new Set([
   'constructor', '__proto__', 'prototype', 'getPrototypeOf', 'setPrototypeOf',
 ]);
@@ -34,7 +34,7 @@ const NUMERIC_BINARY = new Set(['+', '-', '*', '/', '%', '**', '&', '|', '^', '<
 const NUMERIC_UNARY = new Set(['+', '-', '~']);
 const LOGICAL_ASSIGNMENT = new Set(['&&=', '||=', '??=']);
 
-/** החלטה 45: קריאות שכל תפקידן לענות על שאלה של כן/לא, או לבחור לפי תשובה כזו. */
+/** החלטה 55: קריאות שכל תפקידן לענות על שאלה של כן/לא, או לבחור לפי תשובה כזו. */
 const QUESTION_METHODS = new Set([
   'includes', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some', 'every', 'localeCompare',
 ]);
@@ -58,7 +58,7 @@ function isUsedAsNumber(parent: AnyNode | null): boolean {
   return false;
 }
 
-/** הערך משמש כמפתח או כאינדקס: `t[v]`, `a.at(v)` (החלטה 45). */
+/** הערך משמש כמפתח או כאינדקס: `t[v]`, `a.at(v)` (החלטה 55). */
 function isUsedAsKey(node: AnyNode, parent: AnyNode | null): boolean {
   if (!parent) return false;
   if (parent.type === 'MemberExpression') return parent.computed && parent.property === node;
@@ -185,7 +185,7 @@ function checkWritten(program: Program, c: Collector): void {
   });
 }
 
-/** מעבר 2: על העץ המנורמל — בטיחות ותנאי מוסווה לפי ההתנהגות (החלטות 43, 45). */
+/** מעבר 2: על העץ המנורמל — בטיחות ותנאי מוסווה לפי ההתנהגות (החלטות 53, 55). */
 function checkBehavior(program: Program, flow: Flow, c: Collector): void {
   // מזהה מקומי ← האתחול שלו, כדי לראות מאיפה הגיע מפתח מחושב
   const inits = new Map<string, AnyNode>();
@@ -293,10 +293,25 @@ function checkBehavior(program: Program, flow: Flow, c: Collector): void {
   });
 }
 
+/** תוצאת הבדיקה הסטטית, יחד עם העץ ועם הנרמול — כדי שהסיווג לא יפענח וינרמל שוב. */
+export interface Inspection {
+  readonly finding: RuleFinding | null;
+  /** העץ כפי שנכתב. חסר רק כשיש שגיאת תחביר. */
+  readonly program?: Program;
+  readonly source?: string;
+  /** העץ המנורמל וניתוח הזרימה שלו. חסרים כשהבדיקה נעצרה לפני הנרמול, או כשהנרמול נכשל. */
+  readonly normalized?: Program;
+  readonly flow?: Flow;
+}
+
 export function checkRules(code: string): RuleFinding | null {
+  return inspect(code).finding;
+}
+
+export function inspect(code: string): Inspection {
   const parsed = parseSolution(code);
   if (!parsed.ok) {
-    return { kind: 'syntax', message: parsed.empty ? TEXTS.empty : TEXTS.syntax(parsed.error) };
+    return { finding: { kind: 'syntax', message: parsed.empty ? TEXTS.empty : TEXTS.syntax(parsed.error) } };
   }
 
   let unsafe: RuleFinding | undefined;
@@ -316,14 +331,22 @@ export function checkRules(code: string): RuleFinding | null {
   };
 
   checkWritten(parsed.program, collector);
+  let normalized: Program | undefined;
+  let flow: Flow | undefined;
   if (!unsafe) {
     try {
-      const normalized = normalize(parsed.program);
-      checkBehavior(normalized, analyzeFlow(normalized), collector);
+      const tree = normalize(parsed.program);
+      const treeFlow = analyzeFlow(tree);
+      checkBehavior(tree, treeFlow, collector);
+      normalized = tree;
+      flow = treeFlow;
     } catch {
       // הנרמול לא אמור להיכשל; אם נכשל — נשארים עם הבדיקות על הקוד כפי שנכתב
     }
   }
 
-  return unsafe ?? banned ?? disguised?.finding ?? null;
+  return {
+    finding: unsafe ?? banned ?? disguised?.finding ?? null,
+    program: parsed.program, source: parsed.source, normalized, flow,
+  };
 }

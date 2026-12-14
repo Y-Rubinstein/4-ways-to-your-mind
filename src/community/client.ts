@@ -1,7 +1,8 @@
 // הלקוח של Supabase (שלב 4). כל הפונקציות שקטות: בלי מפתחות — לא קורה כלום;
 // כשל רשת — ניסיון חוזר אחד, ואז מוותרים בלי שגיאה ובלי הודעה ב-console.
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { AttemptVerdict, ChallengeResult } from '../challenge/state';
+// supabase-js נטען רק כשצריך אותו (dynamic import), כדי שלא ייכנס לבאנדל הראשי.
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { AttemptVerdict, ChallengeResult, PrizeChoice } from '../challenge/state';
 import { parseStats, type CommunityStats } from './stats';
 import { buildRow, toJson } from './summary';
 
@@ -22,6 +23,7 @@ export const MAX_REPORT_CODE = 5000;
 export const MAX_REPORT_NOTE = 1000;
 
 let client: SupabaseClient | null | undefined;
+let clientLoading: Promise<SupabaseClient | null> | undefined;
 let retryDelayMs = 800;
 /** מזהה השורה של האתגר הנוכחי. דיווחים בזמן האתגר מצביעים עליו, והשמירה בסוף משתמשת בו. */
 let sessionId: string | null = null;
@@ -38,15 +40,26 @@ export function isCommunityConfigured(): boolean {
   return readEnv() !== null;
 }
 
-function getClient(): SupabaseClient | null {
+/** ידוע כבר עכשיו, בלי לטעון את supabase-js, שלא יהיה לקוח. */
+function clientUnavailable(): boolean {
+  return client === null || (client === undefined && readEnv() === null);
+}
+
+/** הלקוח, אחרי טעינה אחת של supabase-js. בלי מפתחות — null, בלי לטעון כלום. */
+async function getClient(): Promise<SupabaseClient | null> {
   if (client !== undefined) return client;
   const env = readEnv();
-  client = env
-    ? createClient(env.url, env.key, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      })
-    : null;
-  return client;
+  if (!env) {
+    client = null;
+    return client;
+  }
+  clientLoading ??= import('@supabase/supabase-js').then(({ createClient }) => {
+    client = createClient(env.url, env.key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    return client;
+  });
+  return clientLoading;
 }
 
 /** UUID אקראי. crypto.randomUUID קיים רק בהקשר מאובטח; אחרת — getRandomValues. */
@@ -91,12 +104,16 @@ async function attempt<T>(op: () => PromiseLike<{ data: T; error: unknown }>): P
  * (anon לא יכול לקרוא את results), וניסיון חוזר לא יוצר כפילות.
  */
 export function saveResult(result: ChallengeResult): Promise<SavedRef | null> {
-  const c = getClient();
-  if (!c) return Promise.resolve(null);
+  if (clientUnavailable()) return Promise.resolve(null);
+  // המזהה נלקח ומתאפס מיד, לפני כל המתנה: דיווח שנשלח אחרי "סיימתי" שייך כבר לאתגר הבא.
   const ref: SavedRef = { id: currentSessionId(), token: newId() };
   sessionId = null;
   const row = buildRow(result, ref.id, ref.token);
-  lastSave = attempt(() => c.from('results').insert(row)).then((o) => (o.ok ? ref : null));
+  lastSave = getClient().then(async (c) => {
+    if (!c) return null;
+    const o = await attempt(() => c.from('results').insert(row));
+    return o.ok ? ref : null;
+  });
   return lastSave;
 }
 
@@ -104,10 +121,15 @@ export function saveResult(result: ChallengeResult): Promise<SavedRef | null> {
  * מעדכן את בחירת כרטיסי הפרס בשורה שכבר נשמרה. בלי `saved` — השורה האחרונה ששמרנו.
  * עובר דרך הפונקציה set_prize_choices, שמשווה את הסוד. מחזיר true אם השורה עודכנה.
  */
-export async function updatePrizeChoices(choices: unknown, saved?: SavedRef | null): Promise<boolean> {
-  const c = getClient();
-  if (!c || choices === undefined) return false;
-  const ref = saved ?? (lastSave ? await lastSave : null);
+export async function updatePrizeChoices(
+  choices: readonly PrizeChoice[] | undefined,
+  saved?: SavedRef | null,
+): Promise<boolean> {
+  if (clientUnavailable() || choices === undefined) return false;
+  const pendingSave = lastSave;
+  const c = await getClient();
+  if (!c) return false;
+  const ref = saved ?? (pendingSave ? await pendingSave : null);
   if (!ref) return false;
   const o = await attempt(() =>
     c.rpc('set_prize_choices', { p_id: ref.id, p_token: ref.token, p_choices: toJson(choices) }),
@@ -117,19 +139,24 @@ export async function updatePrizeChoices(choices: unknown, saved?: SavedRef | nu
 
 /** ההתפלגויות המצטברות מהתצוגה community_stats. מחכה לשמירה, כדי שהמשתמש ייכלל. */
 export async function fetchCommunityStats(): Promise<CommunityStats | null> {
-  const c = getClient();
+  if (clientUnavailable()) return null;
+  const pendingSave = lastSave;
+  const c = await getClient();
   if (!c) return null;
-  if (lastSave) await lastSave;
+  if (pendingSave) await pendingSave;
   const o = await attempt(() => c.from('community_stats').select('*').maybeSingle());
   return o.ok ? parseStats(o.data) : null;
 }
 
 /** "המערכת טעתה כאן": קוד, ה-Verdict והערת המשתמש. מחזיר true אם נשלח. */
 export async function sendReport(input: ReportInput): Promise<boolean> {
-  const c = getClient();
+  if (clientUnavailable()) return false;
+  // המזהה נלקח לפני ההמתנה, כדי שהדיווח יצביע על האתגר שבו נשלח.
+  const resultId = currentSessionId();
+  const c = await getClient();
   if (!c) return false;
   const row = {
-    result_id: currentSessionId(),
+    result_id: resultId,
     code: input.code.slice(0, MAX_REPORT_CODE),
     verdict: toJson(input.verdict),
     note: input.note.trim().slice(0, MAX_REPORT_NOTE),
@@ -141,6 +168,7 @@ export async function sendReport(input: ReportInput): Promise<boolean> {
 /** לבדיקות בלבד: מאפס את הלקוח והמצב, וקובע את ההמתנה לפני ניסיון חוזר. */
 export function resetCommunityForTests(delayMs = 0): void {
   client = undefined;
+  clientLoading = undefined;
   sessionId = null;
   lastSave = null;
   retryDelayMs = delayMs;

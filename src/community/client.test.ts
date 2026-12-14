@@ -6,6 +6,10 @@ import {
 } from './client';
 import { summarize } from './summary';
 import { makeResult } from './fixtures';
+import type { PrizeChoice } from '../challenge/state';
+
+const CHOICE: PrizeChoice = { familyId: 'mapping', level: 'direct', order: 1, msFromProfileOpen: 5_000 };
+const CHOICES: readonly PrizeChoice[] = [CHOICE, { familyId: 'xor-bits', level: 'deep', order: 2, msFromProfileOpen: 9_000 }];
 
 vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn() }));
 
@@ -65,7 +69,7 @@ describe('החלטה 64: בלי מפתחות — שום קריאה, שום שג�
     const error = vi.spyOn(console, 'error');
     const warn = vi.spyOn(console, 'warn');
     expect(await saveResult(makeResult())).toBeNull();
-    expect(await updatePrizeChoices(['a'])).toBe(false);
+    expect(await updatePrizeChoices([CHOICE])).toBe(false);
     expect(await fetchCommunityStats()).toBeNull();
     expect(await sendReport({ code: '12 - x', verdict: null, note: 'טעות' })).toBe(false);
     expect(createClient).not.toHaveBeenCalled();
@@ -179,18 +183,18 @@ describe('החלטה 64: updatePrizeChoices — עדכון השורה שכבר �
     configure();
     const calls = fakeClient();
     const saved = await saveResult(makeResult());
-    expect(await updatePrizeChoices(['gallery', 'badge'])).toBe(true);
+    expect(await updatePrizeChoices(CHOICES)).toBe(true);
     expect(calls[1]).toEqual({
       op: 'rpc',
       fn: 'set_prize_choices',
-      args: { p_id: saved!.id, p_token: saved!.token, p_choices: ['gallery', 'badge'] },
+      args: { p_id: saved!.id, p_token: saved!.token, p_choices: CHOICES },
     });
   });
 
   test('בלי שמירה קודמת, או בלי ערך — לא קורה כלום', async () => {
     configure();
     const calls = fakeClient();
-    expect(await updatePrizeChoices(['a'])).toBe(false);
+    expect(await updatePrizeChoices([CHOICE])).toBe(false);
     await saveResult(makeResult());
     expect(await updatePrizeChoices(undefined)).toBe(false);
     expect(calls.filter((c) => c.op === 'rpc')).toHaveLength(0);
@@ -200,7 +204,7 @@ describe('החלטה 64: updatePrizeChoices — עדכון השורה שכבר �
     configure();
     const calls = fakeClient([{ data: null, error: { message: 'x', code: '23514' } }]);
     await saveResult(makeResult());
-    expect(await updatePrizeChoices(['a'])).toBe(false);
+    expect(await updatePrizeChoices([CHOICE])).toBe(false);
     expect(calls.filter((c) => c.op === 'rpc')).toHaveLength(0);
   });
 });

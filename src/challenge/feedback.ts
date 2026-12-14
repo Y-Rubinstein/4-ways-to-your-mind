@@ -1,5 +1,6 @@
 // ממפה Verdict להודעת משוב לממשק: גוון, כותרת, גוף והערות.
 import { getFamily, getGroup, type FamilyId } from '../engine/families';
+import { TEXTS } from '../engine/texts';
 import { continuesIdea } from '../profile/ideas';
 import type { AttemptVerdict } from './state';
 import { UI_TEXTS } from './texts';
@@ -32,11 +33,11 @@ export function describeVerdict(
       if (verdict.equivalentTo !== null) notes.push(UI_TEXTS.equivalent(verdict.equivalentTo + 1));
       if (verdict.stringNote) notes.push(UI_TEXTS.stringNote);
       if (aiDeclared) notes.push(UI_TEXTS.aiDeclaredNote);
-      if (family.isBreakthrough) return { tone: 'wow', title: t.wow, message: '', notes };
+      if (family.isBreakthrough) return { tone: 'wow', title: TEXTS.breakthrough, message: '', notes };
       const message = verdict.isNewGroup
         ? UI_TEXTS.newGroup(group.name)
         : UI_TEXTS.sameGroup(group.name, family.name);
-      return { tone: 'new', title: t.new, message, notes };
+      return { tone: 'new', title: TEXTS.accepted, message, notes };
     }
     case 'similar':
       return { tone: 'warn', title: t.similar, message: verdict.message, notes: [] };

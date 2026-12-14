@@ -31,7 +31,6 @@ describe('החלטות 12, 13: משתמש ישיר ומהיר', () => {
     expect(p.breadth).toEqual({ count: 3, groups: ['math', 'bool', 'struct'] });
     expect(p.peakLevel).toBe('deep');
     expect(p.levelPath).toEqual(['direct', 'deep', 'direct', 'deep']);
-    expect(p.originality).toBeNull();
   });
 
   test('עצמאות מלאה, קצב מהיר, קפיצה בין קבוצות, בלי ויתור', async () => {
@@ -42,14 +41,6 @@ describe('החלטות 12, 13: משתמש ישיר ומהיר', () => {
     expect(p.transitions.groupPath).toEqual(['math', 'bool', 'struct', 'math']);
     expect(p.persistence.gaveUp).toBeNull();
     expect(p.badges).toEqual(['independent', 'transfer']);
-  });
-
-  test('משפחות שלא השתמש בהן, בלי פורץ דרך', async () => {
-    const p = await run();
-    expect(p.unusedFamilies).not.toContain('constant-sum');
-    expect(p.unusedFamilies).not.toContain('mapping');
-    expect(p.unusedFamilies).not.toContain('breakthrough');
-    expect(p.unusedFamilies).toContain('complement');
   });
 
   test('התיאור בנוי מהמסלול', async () => {
@@ -256,7 +247,6 @@ describe('החלטה 39: ויתור', () => {
     expect(p.peakLevel).toBeNull();
     expect(p.independence.score).toBeNull();
     expect(p.persistence.gaveUp).toMatchObject({ afterSolutions: 0, slot: 0 });
-    expect(p.unusedFamilies).toHaveLength(10);
     expect(describeProfile(p).join(' ')).toContain('עצרת לפני הפתרון הראשון');
   });
 });
@@ -269,7 +259,6 @@ describe('משפחה משנית (secondaryFamily) — כשהמנוע יוסיף 
     s = recordAttempt(s, { slot: 0, code: 'x => x ^ 2', verdict, paste: false, inhumanSpeed: false }, 10 * SEC);
     const p = buildProfile(finishChallenge(s, 20 * SEC));
     expect(p.solutions[0].secondaryFamily).toBe('binary-digit-flip');
-    expect(p.unusedFamilies).not.toContain('binary-digit-flip');
   });
 
   test('כשהשדה חסר — null', async () => {

@@ -1,8 +1,21 @@
 // רכיבים קטנים משותפים: מד רמה, סימן קבוצה, מפתח, איור ההחלפה, שעון שקט, פס עליון.
 // בלי אימוג'י: סימנים טיפוגרפיים ו-SVG בקו דק, בצבעי tokens (החלטה 72).
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { LEVELS, getGroup, getLevel, type GroupId, type LevelId } from '../engine/families';
-import { UI_TEXTS } from '../challenge/texts';
+import { UI_TEXTS, type RichPart } from '../challenge/texts';
+
+/** טקסט מקובץ הטקסטים, עם מספרים מודגשים וירידות שורה (RichPart). */
+export function RichText({ parts }: { parts: readonly RichPart[] }) {
+  return (
+    <>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {typeof part === 'string' ? part : 'num' in part ? <span className="num">{part.num}</span> : <br />}
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 /** ריבוע בצבע הקבוצה עם הסימן שלה (∑ ⊕ [ ] ✱). דקורטיבי: השם מופיע תמיד לידו. */
 export function GroupMark({ group, off = false }: { group: GroupId; off?: boolean }) {
@@ -38,7 +51,7 @@ export function KeyMark({ used = false }: { used?: boolean }) {
 export function LevelMeter({ level }: { level: LevelId }) {
   const { rank, name } = getLevel(level);
   return (
-    <span className="meter" role="img" aria-label={`רמה: ${name}`}>
+    <span className="meter" role="img" aria-label={UI_TEXTS.levelAria(name)}>
       {LEVELS.map((l) => (
         <span key={l.id} className={l.rank <= rank ? 'tick on' : 'tick'} aria-hidden="true" />
       ))}
@@ -51,7 +64,7 @@ export function LevelMeter({ level }: { level: LevelId }) {
 
 export function Swap() {
   return (
-    <figure className="swap" aria-label="5 הופך ל-7, ו-7 הופך ל-5">
+    <figure className="swap" aria-label={UI_TEXTS.swapAria}>
       <div className="swap-row mono" aria-hidden="true">
         <span className="swap-key">f(</span>
         <span className="swap-cell">
@@ -99,10 +112,10 @@ export function Topbar({ children }: { children?: ReactNode }) {
         <span className="brand-mark mono" aria-hidden="true">
           4
         </span>
-        <span className="brand-name">ארבע דרכים</span>
+        <span className="brand-name">{UI_TEXTS.appName}</span>
       </div>
       <div className="topbar-side">
-        {children ?? <span className="mono topbar-meta">אבחון סגנון חשיבה / JavaScript</span>}
+        {children ?? <span className="mono topbar-meta">{UI_TEXTS.appMeta}</span>}
       </div>
     </header>
   );

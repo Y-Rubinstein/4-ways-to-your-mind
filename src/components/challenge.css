@@ -1,5 +1,5 @@
-/* Live challenge screens. Builds on App.css (the approved design preview).
-   Colors and fonts come only from tokens.css; no gradients (decisions 21, 22). */
+/* מסכי האתגר. נבנה מעל App.css (הבסיס המשותף: פריסה, משבצות, משוב ומד רמה).
+   צבעים ופונטים רק מ-tokens.css; בלי גרדיאנט (החלטות 21, 22). */
 
 .visually-hidden {
   position: absolute;
@@ -59,6 +59,12 @@
 
 .editor .cm-editor {
   min-height: 72px;
+}
+
+/* מקום שמור לעורך בזמן שהוא נטען (Suspense ב-Slot.tsx). */
+.editor-loading {
+  min-height: 72px;
+  background: var(--code-bg);
 }
 
 .editor-plain {
@@ -231,37 +237,6 @@
   box-shadow: 3px 3px 0 var(--ink);
 }
 
-/* ---------- Solutions list (profile) ---------- */
-.raw-solutions {
-  display: grid;
-  gap: 10px;
-  margin: 0 0 28px;
-  padding: 0;
-  list-style: none;
-}
-
-.raw-solutions li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid var(--rule-strong);
-  border-inline-start: 6px solid var(--g);
-  background: var(--paper);
-}
-
-.raw-level {
-  font-size: 13px;
-}
-
-.raw-solutions code {
-  font-size: 14px;
-  padding: 2px 8px;
-  background: var(--code-bg);
-  color: var(--code-fg);
-}
-
 /* ---------- Narrow screens ---------- */
 @media (max-width: 760px) {
   .topbar-side {
@@ -277,7 +252,7 @@
   }
 }
 
-/* ---------- Explain in words (decisions 47–49) ---------- */
+/* ---------- אסביר במילים (החלטות 47–49, 71) ---------- */
 .words {
   display: grid;
   gap: 10px;
@@ -353,15 +328,7 @@
   color: var(--ink-2);
 }
 
-.words-quote {
-  margin: 0;
-  padding: 6px 12px;
-  border-inline-start: 3px solid var(--ink-3);
-  font-size: 14px;
-  color: var(--ink-2);
-}
-
-/* ---------- "Explain in words" (decision 71): always available; a thin pen stroke instead of an emoji (decision 72) ---------- */
+/* הכפתור זמין תמיד (החלטה 71); קו עט דק במקום אימוג'י (החלטה 72). */
 .btn-words {
   display: inline-flex;
   align-items: center;

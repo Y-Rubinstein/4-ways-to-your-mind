@@ -308,11 +308,12 @@
   line-height: 1.05;
 }
 
-/* ---------- Prize cards (decision 69) ---------- */
-.prizes-sub {
+/* שורת הסבר מתחת לכותרת של סעיף (פרסים, תובנות, הסברים במילים). */
+.section-sub {
   margin: -8px 0 18px;
 }
 
+/* ---------- Prize cards (decision 69) ---------- */
 .keys {
   display: flex;
   align-items: center;
@@ -487,6 +488,37 @@
 .metric-note {
   margin: 0;
   font-size: 13px;
+}
+
+/* ---------- Solutions list (profile) ---------- */
+.raw-solutions {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+}
+
+.raw-solutions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--rule-strong);
+  border-inline-start: 6px solid var(--g);
+  background: var(--paper);
+}
+
+.raw-level {
+  font-size: 13px;
+}
+
+.raw-solutions code {
+  font-size: 14px;
+  padding: 2px 8px;
+  background: var(--code-bg);
+  color: var(--code-fg);
 }
 
 /* ---------- Words (decisions 47–49) ---------- */

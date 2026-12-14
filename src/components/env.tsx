@@ -6,7 +6,10 @@ import { workerExecutor } from '../engine/runner';
 import type { EditChange } from '../challenge/integrity';
 import { createActiveClock, type ActiveClock } from '../challenge/activeClock';
 import { browserStore, type KeyValueStore } from '../challenge/progress';
-import { CodeEditor } from './CodeEditor';
+import { preloadedLazy } from './preloadedLazy';
+
+// CodeMirror כבד, ולכן נטען בנפרד מהבאנדל הראשי. ה-Slot עוטף את העורך ב-Suspense.
+const CodeEditor = preloadedLazy(() => import('./CodeEditor').then((m) => m.CodeEditor));
 
 export interface EditorProps {
   readonly value: string;
@@ -15,7 +18,7 @@ export interface EditorProps {
   /** Ctrl/Cmd+Enter. */
   readonly onSubmit?: () => void;
   readonly label: string;
-  /** כשהמספר עולה (וגדול מ-0) העורך מקבל פוקוס — גם כשהוא נטען (סקירה, ממצא 9). */
+  /** כשהמספר עולה (וגדול מ-0) העורך מקבל פוקוס — גם כשהוא נטען (specs/stage-2/review.md, ממצא 9). */
   readonly focusToken?: number;
 }
 

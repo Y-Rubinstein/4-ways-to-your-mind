@@ -35,7 +35,7 @@ const classOf = (code: string) => {
   return classify(parsed.program, parsed.source);
 };
 
-describe('normalize — החלטה 47: חישוב קבועים', () => {
+describe('normalize — החלטה 57: חישוב קבועים', () => {
   test.each([
     ['5 + 7', 12],
     ['"constr" + "uctor"', 'constructor'],
@@ -54,7 +54,7 @@ describe('normalize — החלטה 47: חישוב קבועים', () => {
   });
 });
 
-describe('normalize — החלטה 47: החלפות ופתיחת IIFE', () => {
+describe('normalize — החלטה 57: החלפות ופתיחת IIFE', () => {
   test('const FIVE = 5 מוחלף בליטרל', () => {
     const n = normalize(program('const FIVE = 5, SEVEN = 7;\nx => FIVE + SEVEN - x'));
     const literals = nodes(n, 'Literal').map((l) => (l as { value: unknown }).value);
@@ -103,7 +103,7 @@ describe('normalize — החלטה 47: החלפות ופתיחת IIFE', () => {
   });
 });
 
-describe('flow — החלטה 46: ניתוח זרימה', () => {
+describe('flow — החלטה 56: ניתוח זרימה', () => {
   const tainted = (code: string, pick: (p: Program) => AnyNode) => {
     const p = normalize(program(code));
     return analyzeFlow(p).isTainted(pick(p));
@@ -156,7 +156,7 @@ describe('flow — החלטה 46: ניתוח זרימה', () => {
   });
 });
 
-describe('classifier — החלטה 51: secondaryFamily', () => {
+describe('classifier — החלטה 61: secondaryFamily', () => {
   test.each([
     ['x => 12 - x', null],
     ['x => Math.abs(x - 12)', null],
@@ -169,7 +169,7 @@ describe('classifier — החלטה 51: secondaryFamily', () => {
   });
 });
 
-describe('keywords — החלטה 50: רק הקוד עצמו', () => {
+describe('keywords — החלטה 60: רק הקוד עצמו', () => {
   test('הערות, מחרוזות ושמות משתנים לא נספרים', () => {
     expect(keywordFamilies('x => 1 // reduce Map Set Math.')).toEqual([]);
     expect(keywordFamilies('x => "reduce( Map"')).toEqual([]);
@@ -190,7 +190,7 @@ describe('keywords — החלטה 50: רק הקוד עצמו', () => {
   });
 });
 
-describe('form — החלטה 42: הצורה האחרונה ברמה העליונה', () => {
+describe('form — החלטה 52: הצורה האחרונה ברמה העליונה', () => {
   test('ביטוי אחרי פונקציית עזר', () => {
     expect(detectForm(program('const helper = n => n;\n12 - x'))).toMatchObject({ kind: 'expression' });
     expect(detectForm(program('function twelve() { return 12; }\nx => twelve() - x'))).toMatchObject({ kind: 'function-expression' });
@@ -205,7 +205,7 @@ describe('form — החלטה 42: הצורה האחרונה ברמה העליו�
   });
 });
 
-describe('rules — החלטה 43: בטיחות לפי התנהגות', () => {
+describe('rules — החלטה 53: בטיחות לפי התנהגות', () => {
   test.each([
     'x => (() => 0)["constr" + "uctor"]',
     'x => (() => 0)[`constructor`]',
@@ -226,14 +226,14 @@ describe('rules — החלטה 43: בטיחות לפי התנהגות', () => {
     expect(checkRules('x => { const a = [7, 5]; return a[a.length - 1 - (x - 5) / 2]; }')).toBeNull();
   });
 
-  test('החלטה 44: executeSync לא מריץ קוד חסום', () => {
+  test('החלטה 54: executeSync לא מריץ קוד חסום', () => {
     const r = executeSync('x => (globalThis.__breakerRan = 1, 12 - x)', [5]);
     expect(r.error).toBe('unsafe');
     expect((globalThis as Record<string, unknown>).__breakerRan).toBeUndefined();
   });
 });
 
-describe('rules — החלטה 45: תנאי מוסווה', () => {
+describe('rules — החלטה 55: תנאי מוסווה', () => {
   test.each([
     ['x => 5 + 2 * !(x - 5)', '!'],
     ['x => 5 + 2 * (x in { 5: 0 })', 'in'],
@@ -264,7 +264,7 @@ describe('rules — החלטה 45: תנאי מוסווה', () => {
   });
 });
 
-describe('similarity — החלטה 52: רוויה', () => {
+describe('similarity — החלטה 62: רוויה', () => {
   test('פלט קבוע ברוב הקלטים — רווי', () => {
     expect(isSaturated(FINGERPRINT_INPUTS.map((x) => (x > 6 ? 5 : 7)))).toBe(true);
     expect(isSaturated(FINGERPRINT_INPUTS.map((x) => 12 - x))).toBe(false);

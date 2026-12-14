@@ -1,7 +1,38 @@
 // טקסטי הממשק של האתגר. הטון: חם, ענייני ומשועשע, בלי אימוג'י (החלטות 3, 4, 72, 73).
 // הודעות המנוע עצמן נמצאות ב-src/engine/texts.ts ומגיעות בתוך ה-Verdict.
+// גם הכותרות "כיוון חדש!" ו"וואו, לא חשבנו על זה!" נלקחות משם (feedback.ts), כדי שיהיה להן מקור אחד.
+
+/** קטע בטקסט עשיר: מחרוזת, מספר מודגש (`<span class="num">`) או ירידת שורה. מוצג ב-RichText (bits.tsx). */
+export type RichPart = string | { readonly num: number } | { readonly br: true };
 
 export const UI_TEXTS = {
+  appName: 'ארבע דרכים',
+  appMeta: 'אבחון סגנון חשיבה / JavaScript',
+  levelAria: (name: string) => `רמה: ${name}`,
+  swapAria: '5 הופך ל-7, ו-7 הופך ל-5',
+
+  // מסך הפתיחה
+  welcomeEyebrow: 'אתגר אחד, ארבעה פתרונות',
+  welcomeLead: [
+    'כתבו פונקציה שמקבלת ', { num: 5 }, ' או ', { num: 7 }, ' ומחזירה את השני.',
+    { br: true },
+    'אחר כך עוד אחת, ועוד שתיים. כל אחת בדרך אחרת.',
+  ] as readonly RichPart[],
+  bannedLabel: 'אסור:',
+  bannedAria: 'אסור להשתמש',
+  nicknameLabel: 'הכינוי שלך',
+  nicknameReroll: 'כינוי אחר',
+  start: 'מתחילים',
+  privacy: 'בלי שם, בלי מייל. רק כינוי, והוא מוגרל.',
+
+  // מסך האתגר
+  challengeRules: [
+    'פונקציה שמקבלת ', { num: 5 }, ' ומחזירה ', { num: 7 },
+    ', ולהפך. בלי if, בלי switch ובלי השוואות. משבצת נפתחת אחרי שהקודמת התקבלה.',
+  ] as readonly RichPart[],
+  editorLive: 'עורך',
+  hintsLabel: 'רמזים',
+
   // החלטה 50: כשהקוד נכנס בבת אחת שואלים, לא פוסלים. המשתמש בוחר.
   aiQuestion: 'הקוד הגיע בבת אחת. איך הוא נוצר?',
   aiQuestionDetail: 'אין כאן תשובה לא נכונה. אנחנו רק רוצים לקרוא נכון את הדרך שלך.',
@@ -23,8 +54,6 @@ export const UI_TEXTS = {
   resumeDiscard: 'להתחיל מחדש',
 
   titles: {
-    new: 'כיוון חדש!',
-    wow: 'וואו, לא חשבנו על זה!',
     similar: 'דומה מדי.',
     broken: 'לא עובד.',
     syntax: 'הקוד לא רץ.',
@@ -43,7 +72,7 @@ export const UI_TEXTS = {
   // החלטה 71: הכפתור זמין בכל משבצת פעילה, מהרגע הראשון.
   explainOpen: 'אסביר במילים',
   explainLabel: (n: number) => `ההסבר שלך במילים לדרך ${n}`,
-  // Must not hint at any solution: describe how to write an idea, not an idea.
+  // בלי לרמוז על פתרון: מתארים איך לכתוב רעיון, לא רעיון.
   explainPlaceholder: 'מה עושים עם המספר שמתקבל? כתבו את הרעיון, ואם יש מספרים שמשתתפים בו, כתבו גם אותם.',
   explainSubmit: 'זה הרעיון שלי',
   explainCancel: 'ביטול',

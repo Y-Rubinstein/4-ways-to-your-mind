@@ -1,8 +1,8 @@
 // הפרופיל: מדדים מתוך המסלול המלא של האתגר (החלטות 12, 13, 34, 42–48, 50).
 // פונקציה טהורה — בלי React. הטקסטים נבנים מהתוצאה ב-texts.ts.
-import { SLOT_COUNT, type AcceptedSolution, type Attempt, type ChallengeResult } from '../challenge/state';
-import type { HintId } from '../challenge/hints';
-import { FAMILIES, getFamily, getGroup, getLevel, type FamilyId, type GroupId, type LevelId } from '../engine/families';
+import { SLOT_COUNT, isWithdrawn, type AcceptedSolution, type Attempt, type ChallengeResult } from '../challenge/state';
+import { hintGroup, type HintId } from '../challenge/hints';
+import { getFamily, getGroup, getLevel, type FamilyId, type GroupId, type LevelId } from '../engine/families';
 import { IDEA_OF, type IdeaId } from './ideas';
 
 /** conductor — "המנצח": כל הפתרונות הגיעו בעבודה משותפת עם AI (החלטה 50). */
@@ -24,11 +24,11 @@ export const STRUGGLE_FAILURES = 2;
 /** "לא מוותר": משבצת שנפתרה אחרי 3 ניסיונות פסולים ומעלה (החלטה 43). */
 export const PERSISTENT_FAILURES = 3;
 
-export interface SolutionInsight {
+export interface SolutionSummary {
   readonly slot: number;
   readonly code: string;
   readonly family: FamilyId;
-  /** משפחה משנית מהמנוע, אם קיימת ב-Verdict. */
+  /** כלי שני משמעותי מהמנוע (החלטה 61), או null. */
   readonly secondaryFamily: FamilyId | null;
   readonly group: GroupId;
   readonly idea: IdeaId;
@@ -37,7 +37,10 @@ export interface SolutionInsight {
   readonly stringNote: boolean;
   readonly equivalentTo: number | null;
   readonly msFromSlotStart: number;
-  /** ניסיונות פסולים במשבצת לפני הפתרון (בלי ניסיונות שהוחלפו). */
+  /**
+   * כל הניסיונות במשבצת שלא התקבלו לפני הפתרון, כולל "דומה מדי" (בלי ניסיונות שהוחלפו).
+   * רחב יותר מ-`persistence.rejected`, שלא סופר "דומה מדי".
+   */
   readonly failuresBefore: number;
   readonly hintsBefore: readonly HintId[];
   /** נמצא אחרי שנחשף רמז במשבצת. */
@@ -77,6 +80,11 @@ export interface Profile {
   readonly durationMs: number;
   readonly archetype: ArchetypeId;
   readonly instinct: { readonly family: FamilyId; readonly group: GroupId; readonly level: LevelId } | null;
+  /**
+   * הקבוצה המובילה: של פתרון הליבה הראשון שלא הוצהר כ-AI, ואם אין — של הפתרון הראשון שלא הוצהר כ-AI.
+   * null כשאין פתרונות כאלה. ממנה נגזרים הארכיטיפ, הצבע בראש הפרופיל והנושא של כותרת הסיכום.
+   */
+  readonly leadGroup: GroupId | null;
   /** קבוצות ליבה בסדר הופעתן, בלי פורץ דרך. */
   readonly breadth: { readonly count: number; readonly groups: readonly GroupId[] };
   /** רוחב הכלים: משפחות שונות, בלי פורץ דרך (החלטה 46). */
@@ -89,7 +97,7 @@ export interface Profile {
     /** בלי ניסיונות שהוחלפו ("אני רוצה להחליף פתרון" — בלי קנס, החלטה 50). */
     readonly attempts: number;
     readonly similar: number;
-    /** ניסיונות שנפסלו: לא עובד, תחביר, אסור, תנאי מוסווה, חסום (בלי "דומה מדי"). */
+    /** ניסיונות שהמנוע פסל: לא עובד, תחביר, אסור, תנאי מוסווה, חסום (`ENGINE_REJECTED_KINDS`; בלי "דומה מדי"). */
     readonly rejected: number;
     readonly disguised: number;
     /** ניסיונות שהמשתמש בחר להחליף אחרי שאלת ההדבקה. */
@@ -117,10 +125,8 @@ export interface Profile {
     readonly groupPath: readonly GroupId[];
   };
   readonly pace: { readonly quick: number; readonly steady: number; readonly struggle: number };
-  /** נדירות ביחס לאחרים — יחושב בשלב 4 (החלטה 13). */
-  readonly originality: null;
   readonly badges: readonly BadgeId[];
-  readonly solutions: readonly SolutionInsight[];
+  readonly solutions: readonly SolutionSummary[];
   /** כמה משבצות מולאו במילים (החלטה 48). */
   readonly wordsCount: number;
   /** עבודה עם AI (החלטה 50): משבצות שמולאו כך, וניסיונות שהמשתמש הצהיר עליהם "כתבתי בעצמי". */
@@ -129,8 +135,6 @@ export interface Profile {
   readonly wordsWrongParams: number;
   /** "רעיונות שלא הגיעו לקוד": הסברים שלא הפכו לפתרון (החלטות 47, 48). */
   readonly explanations: readonly { readonly slot: number; readonly text: string }[];
-  /** משפחות ליבה שלא הופיעו אצל המשתמש (גם לא כמשפחה משנית). */
-  readonly unusedFamilies: readonly FamilyId[];
 }
 
 const ARCHETYPE_BY_GROUP: Readonly<Record<GroupId, ArchetypeId>> = {
@@ -140,21 +144,12 @@ const ARCHETYPE_BY_GROUP: Readonly<Record<GroupId, ArchetypeId>> = {
   break: 'pathfinder',
 };
 
-const REJECTED_KINDS = new Set(['broken', 'syntax', 'banned', 'disguised', 'unsafe']);
+/** "נפסלו" במדד ההתמדה: מה שהמנוע פסל, בלי "דומה מדי" ובלי ניסיונות שהוחלפו (החלטה 42). */
+const ENGINE_REJECTED_KINDS: ReadonlySet<string> = new Set(['broken', 'syntax', 'banned', 'disguised', 'unsafe']);
 
-/** תומך בשדה `secondaryFamily` של ה-Verdict כשהמנוע יוסיף אותו, ולא נשבר כשהוא חסר. */
-function secondaryOf(attempt: Attempt | undefined): FamilyId | null {
-  if (!attempt || attempt.verdict.kind !== 'accepted') return null;
-  const value = (attempt.verdict as { secondaryFamily?: unknown }).secondaryFamily;
-  return typeof value === 'string' && FAMILIES.some((f) => f.id === value) ? (value as FamilyId) : null;
-}
-
-function hintGroup(id: HintId): GroupId {
-  return id.split('-')[0] as GroupId;
-}
-
-function isWithdrawn(a: Attempt): boolean {
-  return a.verdict.kind === 'withdrawn';
+/** נכתב בקוד על ידי המשתמש: לא במילים ולא בעבודה עם AI (החלטות 48, 50). נמדד ברמה ובעצמאות. */
+export function isCoded(s: Pick<SolutionSummary, 'viaWords' | 'aiDeclared'>): boolean {
+  return !s.viaWords && !s.aiDeclared;
 }
 
 function paceOf(ms: number, failures: number): PaceKind {
@@ -163,16 +158,16 @@ function paceOf(ms: number, failures: number): PaceKind {
   return 'steady';
 }
 
-function insight(sol: AcceptedSolution, history: readonly Attempt[]): SolutionInsight {
+function summarize(sol: AcceptedSolution, history: readonly Attempt[]): SolutionSummary {
   const inSlot = history.filter((a) => a.slot === sol.slot);
-  const acceptedAttempt = inSlot.find((a) => a.verdict.kind === 'accepted');
+  const acceptedVerdict = inSlot.find((a) => a.verdict.kind === 'accepted')?.verdict;
   const failuresBefore = inSlot.filter((a) => a.verdict.kind !== 'accepted' && !isWithdrawn(a)).length;
   const levelRank = getLevel(sol.level).rank;
   return {
     slot: sol.slot,
     code: sol.code,
     family: sol.family,
-    secondaryFamily: secondaryOf(acceptedAttempt),
+    secondaryFamily: acceptedVerdict?.kind === 'accepted' ? acceptedVerdict.secondaryFamily : null,
     group: sol.group,
     idea: IDEA_OF[sol.family],
     level: sol.level,
@@ -186,15 +181,15 @@ function insight(sol: AcceptedSolution, history: readonly Attempt[]): SolutionIn
     followedHint: sol.hintsBefore.some((h) => hintGroup(h) === sol.group),
     pace: paceOf(sol.msFromSlotStart, failuresBefore),
     weight: levelRank >= getLevel('creative').rank ? 2 : 1,
-    viaWords: sol.viaWords === true,
-    words: sol.words ?? null,
+    viaWords: sol.viaWords,
+    words: sol.words,
     wordsMode: !sol.viaWords ? null : Object.keys(sol.wordsParams?.filled ?? {}).length > 0 ? 'skeleton' : 'described',
-    aiDeclared: sol.aiDeclared === true,
+    aiDeclared: sol.aiDeclared,
   };
 }
 
 /** סגנון המעבר לפי סדר הניסיונות שיש להם משפחה (פתרונות ו"דומה מדי"). */
-function transitionsOf(history: readonly Attempt[], solutions: readonly SolutionInsight[]): Profile['transitions'] {
+function transitionsOf(history: readonly Attempt[], solutions: readonly SolutionSummary[]): Profile['transitions'] {
   const sequence: GroupId[] = [];
   for (const a of history) {
     if (a.verdict.kind === 'accepted' || a.verdict.kind === 'similar') sequence.push(getFamily(a.verdict.family).group);
@@ -230,7 +225,7 @@ function gaveUpOf(result: ChallengeResult): GaveUp | null {
   };
 }
 
-function ideaTransfersOf(solutions: readonly SolutionInsight[]): IdeaTransfer[] {
+function ideaTransfersOf(solutions: readonly SolutionSummary[]): IdeaTransfer[] {
   const byIdea = new Map<IdeaId, FamilyId[]>();
   for (const s of solutions) {
     if (s.idea === 'breakthrough') continue;
@@ -246,16 +241,16 @@ function distinct<T>(items: readonly T[]): T[] {
 }
 
 export function buildProfile(result: ChallengeResult): Profile {
-  const solutions = result.solutions.map((s) => insight(s, result.history));
-  // "בקוד" = נכתב בקוד על ידי המשתמש: בלי פתרונות במילים ובלי עבודה עם AI (החלטות 48, 50).
-  const coded = solutions.filter((s) => !s.viaWords && !s.aiDeclared);
+  const solutions = result.solutions.map((s) => summarize(s, result.history));
+  const coded = solutions.filter(isCoded);
   // הארכיטיפ והאינסטינקט מספרים על החשיבה של המשתמש — בלי פתרונות שהוצהרו כ-AI.
-  const own = solutions.filter((s) => !s.aiDeclared);
+  const withoutAi = solutions.filter((s) => !s.aiDeclared);
   const history = result.history;
   const count = (kind: string) => history.filter((a) => a.verdict.kind === kind).length;
 
-  const first = own[0];
-  const firstCore = own.find((s) => getGroup(s.group).isCore);
+  const first = withoutAi[0];
+  const firstCore = withoutAi.find((s) => getGroup(s.group).isCore);
+  const leadGroup = firstCore?.group ?? first?.group ?? null;
   const archetype: ArchetypeId = firstCore
     ? ARCHETYPE_BY_GROUP[firstCore.group]
     : first
@@ -286,19 +281,12 @@ export function buildProfile(result: ChallengeResult): Profile {
   const totalWeight = coded.reduce((sum, s) => sum + s.weight, 0);
   const aloneWeight = alone.reduce((sum, s) => sum + s.weight, 0);
 
-  const used = new Set<FamilyId>();
-  for (const s of solutions) {
-    used.add(s.family);
-    if (s.secondaryFamily) used.add(s.secondaryFamily);
-  }
-  const unusedFamilies = FAMILIES.filter((f) => !f.isBreakthrough && !used.has(f.id)).map((f) => f.id);
-
   const badges: BadgeId[] = [];
   if (solutions.some((s) => s.group === 'break')) badges.push('breakthrough');
   if (disguised > 0) badges.push('brave');
   // "עבודה עם AI": רק למי שבחר "כן, השתמשתי ב-AI" (החלטה 50).
   if (aiDeclaredAttempts > 0) badges.push('ai');
-  if (coded.length >= 2 && hints === 0 && own.length === solutions.length) badges.push('independent');
+  if (coded.length >= 2 && hints === 0 && withoutAi.length === solutions.length) badges.push('independent');
   if (solutions.some((s) => s.failuresBefore >= PERSISTENT_FAILURES)) badges.push('persistent');
   if (ideaTransfers.length > 0) badges.push('transfer');
 
@@ -307,6 +295,7 @@ export function buildProfile(result: ChallengeResult): Profile {
     durationMs: result.durationMs,
     archetype,
     instinct: first ? { family: first.family, group: first.group, level: first.level } : null,
+    leadGroup,
     breadth: { count: coreGroups.length, groups: coreGroups },
     toolBreadth: { count: families.length, families },
     ideaBreadth: { count: ideas.length, ideas },
@@ -314,7 +303,7 @@ export function buildProfile(result: ChallengeResult): Profile {
     persistence: {
       attempts: history.filter((a) => !isWithdrawn(a)).length,
       similar: count('similar'),
-      rejected: history.filter((a) => REJECTED_KINDS.has(a.verdict.kind)).length,
+      rejected: history.filter((a) => ENGINE_REJECTED_KINDS.has(a.verdict.kind)).length,
       disguised,
       withdrawn: count('withdrawn'),
       hints,
@@ -334,7 +323,6 @@ export function buildProfile(result: ChallengeResult): Profile {
       steady: solutions.filter((s) => s.pace === 'steady').length,
       struggle: solutions.filter((s) => s.pace === 'struggle').length,
     },
-    originality: null,
     badges,
     solutions,
     wordsCount: solutions.filter((s) => s.viaWords).length,
@@ -344,7 +332,6 @@ export function buildProfile(result: ChallengeResult): Profile {
       selfDeclared: history.filter((a) => a.selfDeclared).length,
     },
     wordsWrongParams: history.filter((a) => a.wordsOutcome === 'wrong-params').length,
-    explanations: (result.explanations ?? []).map(({ slot, text }) => ({ slot, text })),
-    unusedFamilies,
+    explanations: result.explanations.map(({ slot, text }) => ({ slot, text })),
   };
 }

@@ -1,12 +1,11 @@
 // "דומה מדי" לפי משפחה (החלטה 7) ושקילות נסתרת לפי טביעת אצבע (החלטות 8, 26).
 import type { FamilyId } from './families';
-import { FINGERPRINT_INPUTS, type Fingerprint } from './fingerprint';
+import { FINGERPRINT_INPUTS, TOLERANCE, type Fingerprint } from './fingerprint';
 
 /** כמה קלטים (מתוך 19) צריכים להחזיר אותו פלט כדי שתהיה שקילות נסתרת. */
 export const EQUIVALENCE_THRESHOLD = 6;
 /** 5 ו-7 תמיד זהים בכל פתרון נכון, ולכן לא נספרים. */
 const EXCLUDED_INPUTS: ReadonlySet<number> = new Set([5, 7]);
-const TOLERANCE = 1e-9;
 
 interface Previous {
   readonly family: FamilyId;
@@ -33,7 +32,7 @@ export function countSharedOutputs(a: Fingerprint, b: Fingerprint): number {
   return shared;
 }
 
-/** החלטה 52: פתרון "רווי" מחזיר אותו ערך ברוב הקלטים (10 ומעלה מתוך 19). */
+/** החלטה 62: פתרון "רווי" מחזיר אותו ערך ברוב הקלטים (10 ומעלה מתוך 19). */
 export const SATURATION_THRESHOLD = 10;
 
 /** האם הפתרון מחזיר אותו מספר ברוב הקלטים (בלי 5 ו-7). חפיפה איתו היא מקרית, לא שקילות. */

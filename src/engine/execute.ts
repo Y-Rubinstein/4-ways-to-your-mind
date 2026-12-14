@@ -3,23 +3,10 @@
 import { parseSolution, walk, type AnyNode, type Program } from './ast';
 import { detectForm } from './form';
 import { checkRules } from './rules';
+import { failedResult, type Executor, type RunError, type RunResult, type RunValue } from './run';
 
-/** ערך שחזר מהרצה, בצורה שאפשר להעביר ב-postMessage. */
-export type RunValue =
-  | { t: 'num'; v: number }
-  | { t: 'str'; v: string }
-  | { t: 'other'; v: string }
-  | 'ERR';
-
-/** שגיאה כללית שמונעת הרצה בכלל. 'unsafe' — הבדיקה הסטטית חסמה את הקוד לפני ההרצה (החלטה 44). */
-export type RunError = 'syntax' | 'no-function' | 'init' | 'timeout' | 'unsafe';
-
-export interface RunResult {
-  readonly values: RunValue[];
-  readonly error: RunError | null;
-}
-
-export type Executor = (code: string, inputs: number[]) => Promise<RunResult>;
+export { failedResult };
+export type { Executor, RunError, RunResult, RunValue } from './run';
 
 /** תקרת איטרציות לכל קלט — מגינה מלולאה אינסופית גם בלי Worker (החלטה 30). */
 export const MAX_LOOP_ITERATIONS = 1_000_000;
@@ -28,11 +15,7 @@ export const MAX_DEPTH = 1_000;
 
 const GUARD = '__fw';
 
-export function failedResult(inputs: readonly number[], error: RunError): RunResult {
-  return { values: inputs.map(() => 'ERR' as const), error };
-}
-
-// ── זיהוי הצורה: form.ts (החלטות 24, 42) ──
+// ── זיהוי הצורה: form.ts (החלטות 24, 52) ──
 
 export { detectForm };
 
@@ -167,7 +150,7 @@ export function toRunValue(value: unknown): RunValue {
 
 /**
  * מריץ את הקוד על כל קלט. כל שגיאה (כולל RangeError של עומק או לולאה) הופכת ל-'ERR'.
- * החלטה 44: הבדיקות הסטטיות של הבטיחות רצות קודם, כך שקוד חסום לא רץ אף פעם —
+ * החלטה 54: הבדיקות הסטטיות של הבטיחות רצות קודם, כך שקוד חסום לא רץ אף פעם —
  * גם בבדיקות, שרצות בתוך Node ולא ב-Worker.
  */
 export function executeSync(code: string, inputs: number[]): RunResult {

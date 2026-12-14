@@ -1,9 +1,9 @@
 // כותרת הסיכום בראש הפרופיל (החלטה 70): משפט אחד שנבנה מתבנית לפי המסלול.
 // הנושא של המשפט הוא "החשיבה" ולא האדם, ולכן הנוסח זהה לזכר ולנקבה (החלטה 45).
 // התבנית הראשונה שמתאימה מנצחת, ולכן הסדר ברשימה הוא סדר העדיפות.
-import { getFamily, getGroup, type GroupId } from '../engine/families';
+import { getFamily, type GroupId } from '../engine/families';
 import type { Profile } from './profile';
-import { GROUP_WORLD } from './texts';
+import { COUNT_WORDS, GROUP_WORLD } from './texts';
 
 export type HeadlineId =
   | 'blank' | 'tried' | 'conductor' | 'all-words' | 'some-ai' | 'some-words' | 'breakthrough' | 'transfer'
@@ -25,18 +25,15 @@ const MIND: Readonly<Record<GroupId, string>> = {
 };
 
 const FEM = ['', 'אחת', 'שתיים', 'שלוש', 'ארבע'];
-const MASC = ['', 'אחד', 'שני', 'שלושה', 'ארבעה'];
 const ALL_OF = ['', 'והיא', 'ושתיהן', 'ושלושתן', 'וארבען'];
 
 const ways = (n: number) => (n === 1 ? 'דרך אחת' : `${n === 2 ? 'שתי' : FEM[n]} דרכים`);
-const tools = (n: number) => (n === 1 ? 'כלי אחד' : `${MASC[n]} כלים`);
+const tools = (n: number) => (n === 1 ? 'כלי אחד' : `${COUNT_WORDS[n]} כלים`);
 const groups = (n: number) => (n === 1 ? 'קבוצה אחת' : `${n === 2 ? 'שתי' : FEM[n]} קבוצות`);
 const someOf = (k: number) => `${FEM[k]} מהן`;
 
 function mind(p: Profile): string {
-  const own = p.solutions.filter((s) => !s.aiDeclared);
-  const group = own.find((s) => getGroup(s.group).isCore)?.group ?? own[0]?.group;
-  return group ? MIND[group] : 'חשיבה';
+  return p.leadGroup ? MIND[p.leadGroup] : 'חשיבה';
 }
 
 const n = (p: Profile) => p.solutions.length;
@@ -154,8 +151,11 @@ export const HEADLINE_TEMPLATES: readonly HeadlineTemplate[] = [
   },
 ];
 
+/** התבנית האחרונה, 'default', מתאימה תמיד. */
+const DEFAULT_TEMPLATE = HEADLINE_TEMPLATES[HEADLINE_TEMPLATES.length - 1];
+
 export function headlineTemplate(p: Profile): HeadlineTemplate {
-  return HEADLINE_TEMPLATES.find((t) => t.when(p))!;
+  return HEADLINE_TEMPLATES.find((t) => t.when(p)) ?? DEFAULT_TEMPLATE;
 }
 
 /** משפט אחד, מעל התיאור. */
