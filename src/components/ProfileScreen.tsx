@@ -373,7 +373,10 @@ export function ProfileScreen({
                     {s.aiDeclared ? (
                       <span className="tag-quiet">{T.byAi}</span>
                     ) : s.viaWords ? (
-                      <span className="tag-quiet">{T.byWords}</span>
+                      <>
+                        <span className="tag-quiet">{T.byWords}</span>
+                        <span className="muted">{T.wordsNoLevel}</span>
+                      </>
                     ) : (
                       <>
                         <LevelMeter level={s.level} />

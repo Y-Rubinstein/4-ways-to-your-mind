@@ -18,7 +18,9 @@ export type InsightKind =
   | 'step-distance'
   | 'hidden-equivalence'
   | 'early-probe'
-  | 'pace-trend';
+  | 'pace-trend'
+  | 'background-ripening'
+  | 'instant-crack';
 
 type EvidenceValue = number | string | boolean | null | readonly (number | string)[];
 
@@ -70,6 +72,16 @@ export const EDIT_DISTANCE_MAX_CHARS = 400;
 export const PROBE_SINGLE_STRENGTH = 0.3;
 export const PROBE_BASE_STRENGTH = 0.4;
 export const PROBE_STRENGTH_PER_SLOT = 0.1;
+/**
+ * תובנות הקצב של החלטה 86. אירוע אחד מספיק (הוא חד־משמעי), אבל העוצמה נמוכה,
+ * כדי שתבנית ברורה מהמסלול (0.6 ומעלה) תקדים אותן במגבלה של 5.
+ */
+export const RIPENING_BASE_STRENGTH = 0.4;
+export const RIPENING_STRENGTH_PER_SOLUTION = 0.05;
+export const RIPENING_MAX_STRENGTH = 0.5;
+export const INSTANT_CRACK_STRENGTH = 0.4;
+/** "פיצוח מיידי": הפתרון הראשון בקוד, בניסיון הראשון במשבצת, תוך פחות מדקה פעילה (החלטות 76, 86). */
+export const INSTANT_CRACK_MS = 60_000;
 
 // ---- עזרים ----
 
@@ -444,6 +456,34 @@ function paceTrend(coded: readonly SolutionSummary[]): Insight | null {
   return null;
 }
 
+// ---- 7. תובנות קצב (החלטה 86) ----
+
+/** הניסיון שבו התקבל הפתרון של המשבצת. */
+function acceptedAttempt(history: readonly Attempt[], slot: number): Attempt | undefined {
+  return history.find((a) => a.slot === slot && a.verdict.kind === 'accepted');
+}
+
+/** "הבשלה ברקע": פתרון בקוד, בלי AI, שנשלח מיד אחרי חזרה מהפסקה (`afterReturn`, החלטה 77). */
+function backgroundRipening(coded: readonly SolutionSummary[], history: readonly Attempt[]): Insight | null {
+  const slots = coded.filter((s) => acceptedAttempt(history, s.slot)?.afterReturn === true).map((s) => s.slot);
+  if (slots.length === 0) return null;
+  const strength = Math.min(RIPENING_MAX_STRENGTH,
+    RIPENING_BASE_STRENGTH + RIPENING_STRENGTH_PER_SOLUTION * (slots.length - 1));
+  return make('background-ripening', 'after-return', strength, T.backgroundRipening.text(),
+    { count: slots.length, slots: slots.map((s) => s + 1) });
+}
+
+/** "פיצוח מיידי": הפתרון הראשון בקוד, בלי AI, התקבל בניסיון הראשון במשבצת שלו, תוך פחות מדקה פעילה. */
+function instantCrack(coded: readonly SolutionSummary[], history: readonly Attempt[]): Insight | null {
+  const first = coded[0];
+  if (!first || first.msFromSlotStart >= INSTANT_CRACK_MS) return null;
+  // ניסיון שהוחלף לא נספר כניסיון (החלטה 50).
+  const firstAttempt = history.find((a) => a.slot === first.slot && !isWithdrawn(a));
+  if (!firstAttempt || firstAttempt.verdict.kind !== 'accepted') return null;
+  return make('instant-crack', 'first-try', INSTANT_CRACK_STRENGTH, T.instantCrack.text(),
+    { slot: first.slot + 1, ms: first.msFromSlotStart });
+}
+
 // ---- API ----
 
 /**
@@ -472,6 +512,9 @@ export function buildInsights(
     stepDistanceInsight(withoutAi),
     hiddenEquivalence(withoutAi),
     paceTrend(coded),
+    // אחרונות: בשוויון עוצמה, התובנות הקודמות קודמות להן (החלטה 86).
+    backgroundRipening(coded, result.history),
+    instantCrack(coded, result.history),
   ];
   return [...path, ...process].filter((i): i is Insight => i !== null);
 }

@@ -40,6 +40,8 @@ interface Step {
   viaWords?: boolean;
   ai?: boolean;
   paste?: boolean;
+  /** נשלח מיד אחרי חזרה מהפסקה (החלטה 77). */
+  afterReturn?: boolean;
 }
 
 interface BuildExtra {
@@ -59,7 +61,7 @@ function build(steps: Step[], extra: BuildExtra = {}): ChallengeResult {
     end = Math.max(end, msFromStart);
     const attempt: Attempt = {
       slot: s.slot, code: s.code, verdict: s.verdict, msFromSlotStart: s.ms, msFromStart,
-      hintsBefore: s.hints ?? [], afterReturn: false, paste: s.paste ?? false, inhumanSpeed: false,
+      hintsBefore: s.hints ?? [], afterReturn: s.afterReturn ?? false, paste: s.paste ?? false, inhumanSpeed: false,
       aiDeclared: s.ai ?? false, selfDeclared: false, nudgeShown: false,
       viaWords: s.viaWords ?? false, words: s.viaWords ? 'הסבר במילים' : null, wordsOutcome: null, wordsParams: null,
     };
@@ -429,6 +431,109 @@ describe('6. אותות נוספים', () => {
   });
 });
 
+// ---- 7. תובנות קצב (החלטה 86) ----
+
+describe('7א. הבשלה ברקע (החלטה 86)', () => {
+  const TEXT = 'לפחות פתרון אחד הגיע מיד אחרי הפסקה. נראה שהרעיון המשיך להתבשל גם כשהמסך לא היה מולך.';
+  const base = (): Step[] => [
+    { slot: 0, code: 'x => 12 - x', verdict: accepted('constant-sum', 'direct'), ms: 90 * SEC },
+    { slot: 1, code: 'x => x ^ 2', verdict: accepted('xor-bits', 'deep'), ms: 200 * SEC },
+  ];
+
+  test('פתרון בקוד שנשלח עם afterReturn: התובנה מוצגת בנוסח של ההחלטה', () => {
+    const steps = base();
+    steps[1] = { ...steps[1], afterReturn: true };
+    const all = buildInsights(build(steps));
+    const i = byKind(all, 'background-ripening')!;
+    expect(i.id).toBe('background-ripening:after-return');
+    expect(i.text).toBe(TEXT);
+    expect(i.strength).toBeGreaterThanOrEqual(MIN_STRENGTH);
+    expect(i.evidence.slots).toEqual([2]);
+    expect(pickTopInsights(all).map((x) => x.kind)).toContain('background-ripening');
+  });
+
+  test('בלי afterReturn: אין תובנה', () => {
+    expect(byKind(buildInsights(build(base())), 'background-ripening')).toBeUndefined();
+  });
+
+  test('afterReturn רק בניסיון שנפסל: אין תובנה', () => {
+    const steps: Step[] = [{ slot: 0, code: 'x => x', verdict: broken, ms: 30 * SEC, afterReturn: true }, ...base()];
+    expect(byKind(buildInsights(build(steps)), 'background-ripening')).toBeUndefined();
+  });
+
+  test('פתרון עם AI או במילים שנשלח עם afterReturn: אין תובנה', () => {
+    const ai = base();
+    ai[1] = { ...ai[1], afterReturn: true, ai: true, paste: true };
+    expect(byKind(buildInsights(build(ai)), 'background-ripening')).toBeUndefined();
+    const words = base();
+    words[1] = { ...words[1], afterReturn: true, viaWords: true };
+    expect(byKind(buildInsights(build(words)), 'background-ripening')).toBeUndefined();
+  });
+});
+
+describe('7ב. פיצוח מיידי (החלטה 86)', () => {
+  const TEXT = 'הכיוון הראשון היה מוכן כבר בכניסה. האינסטינקט הוביל.';
+  const second: Step = { slot: 1, code: 'x => x ^ 2', verdict: accepted('xor-bits', 'deep'), ms: 200 * SEC };
+
+  test('הפתרון הראשון בקוד, בניסיון הראשון, תוך פחות מדקה: התובנה מוצגת', () => {
+    const all = buildInsights(build([
+      { slot: 0, code: 'x => 12 - x', verdict: accepted('constant-sum', 'direct'), ms: 40 * SEC },
+      second,
+    ]));
+    const i = byKind(all, 'instant-crack')!;
+    expect(i.id).toBe('instant-crack:first-try');
+    expect(i.text).toBe(TEXT);
+    expect(i.strength).toBeGreaterThanOrEqual(MIN_STRENGTH);
+    expect(pickTopInsights(all).map((x) => x.kind)).toContain('instant-crack');
+  });
+
+  test('דקה פעילה ומעלה: אין תובנה', () => {
+    const r = build([{ slot: 0, code: 'x => 12 - x', verdict: accepted('constant-sum', 'direct'), ms: 60 * SEC }, second]);
+    expect(byKind(buildInsights(r), 'instant-crack')).toBeUndefined();
+  });
+
+  test('לא בניסיון הראשון במשבצת: אין תובנה', () => {
+    const r = build([
+      { slot: 0, code: 'x => x', verdict: broken, ms: 10 * SEC },
+      { slot: 0, code: 'x => 12 - x', verdict: accepted('constant-sum', 'direct'), ms: 40 * SEC },
+      second,
+    ]);
+    expect(byKind(buildInsights(r), 'instant-crack')).toBeUndefined();
+  });
+
+  test('ניסיון שהוחלף (withdrawn) לא נספר כניסיון ראשון (החלטה 50)', () => {
+    const r = build([
+      { slot: 0, code: 'pasted', verdict: { kind: 'withdrawn', message: '' }, ms: 5 * SEC },
+      { slot: 0, code: 'x => 12 - x', verdict: accepted('constant-sum', 'direct'), ms: 40 * SEC },
+      second,
+    ]);
+    expect(byKind(buildInsights(r), 'instant-crack')).toBeDefined();
+  });
+
+  test('פתרון ראשון עם AI או במילים: הפתרון הבא בקוד הוא הראשון, ואם הוא איטי אין תובנה', () => {
+    const third: Step = { slot: 2, code: 'x => 35 / x', verdict: accepted('constant-product', 'deep'), ms: 300 * SEC };
+    const ai = build([
+      { slot: 0, code: 'x => 12 - x', verdict: accepted('constant-sum', 'direct'), ms: 20 * SEC, ai: true, paste: true },
+      second, third,
+    ]);
+    expect(byKind(buildInsights(ai), 'instant-crack')).toBeUndefined();
+    const words = build([
+      { slot: 0, code: 'x => 12 - x', verdict: accepted('constant-sum', 'direct'), ms: 20 * SEC, viaWords: true },
+      second, third,
+    ]);
+    expect(byKind(buildInsights(words), 'instant-crack')).toBeUndefined();
+  });
+
+  test('לא דוחקת תובנה חזקה יותר: עוצמה נמוכה מתובנת מסלול ברורה', () => {
+    const r = build(fourSolutions([
+      ['constant-sum', 'direct'], ['xor-bits', 'deep'], ['complement', 'creative'], ['constant-product', 'generalizing'],
+    ]));
+    const all = buildInsights(r);
+    expect(byKind(all, 'instant-crack')!.strength).toBeLessThan(byKind(all, 'trajectory')!.strength);
+    expect(byKind(all, 'instant-crack')!.strength).toBeLessThan(0.6);
+  });
+});
+
 // ---- בחירה ----
 
 describe('pickTopInsights', () => {
@@ -569,8 +674,10 @@ describe('פרטיות ונוסח', () => {
     }
   });
 
-  test('לכל סוג תובנה יש לפחות שתי וריאציות', () => {
-    for (const group of Object.values(INSIGHT_TEXTS)) {
+  test('לכל סוג תובנה יש לפחות שתי וריאציות (חוץ מתובנות הקצב, שלהן נוסח אחד בהחלטה 86)', () => {
+    const singleWording = new Set(['backgroundRipening', 'instantCrack']);
+    for (const [key, group] of Object.entries(INSIGHT_TEXTS)) {
+      if (singleWording.has(key)) continue;
       const count = (node: unknown): number =>
         typeof node === 'function' ? 1 : Object.values(node as object).reduce((s: number, n) => s + count(n), 0);
       expect(count(group)).toBeGreaterThanOrEqual(2);

@@ -105,6 +105,7 @@ export const PROFILE_TEXTS = {
   unsolved: 'לא נפתרה',
   noData: 'עוד אין נתונים',
   byWords: 'פתרון במילים',
+  wordsNoLevel: 'רמה נמדדת רק מקוד שכתבת',
   byAi: 'עבודה עם AI',
   wordsNote: 'פתרון במילים נספר ברוחב, אבל לא ברמה ובעצמאות.',
   aiNote: 'דרך בעבודה עם AI נספרת ברוחב, אבל לא ברמה ובעצמאות.',
