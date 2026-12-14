@@ -6,6 +6,8 @@ import {
 } from '../challenge/state';
 import { buildProfile } from './profile';
 import { describeProfile } from './texts';
+import { buildInsights } from './insights';
+import { makeResult } from '../community/fixtures';
 
 async function attempt(state: ChallengeState, slot: number, code: string, now: number) {
   const verdict: Verdict = await analyze(code, previousForEngine(state), syncExecutor);
@@ -334,5 +336,16 @@ describe('החלטות 47–49: פתרונות במילים והסברים', () 
     s = recordExplanation(s, 0, '  משהו עם הסדר של המספרים  ', 10 * SEC);
     const p = buildProfile(finishChallenge(s, 20 * SEC));
     expect(p.explanations).toEqual([{ slot: 0, text: 'משהו עם הסדר של המספרים' }]);
+  });
+});
+
+describe('החלטה 80: תקלה פנימית במנוע אינה ניסיון', () => {
+  test('engineErrors לא משנה את הפרופיל ואת התובנות', () => {
+    const clean = makeResult();
+    const withErrors = makeResult({
+      engineErrors: [{ slot: 0, code: 'x => 12 - x', message: 'boom' }, { slot: 3, code: 'x => 1', message: 'boom' }],
+    });
+    expect(buildProfile(withErrors)).toEqual(buildProfile(clean));
+    expect(buildInsights(withErrors)).toEqual(buildInsights(clean));
   });
 });

@@ -84,7 +84,7 @@ function build(steps: Step[], extra: BuildExtra = {}): ChallengeResult {
   return {
     nickname: 'ינשוף־כתום־42', startedAt: 0, finishedAt: end + SEC, durationMs: end + SEC,
     backgroundMs: 0, returns: 0, msHiddenBySlot: [0, 0, 0, 0],
-    finishedEarly: solutions.length < 4, solutions, history, hintsBySlot, explanations: [], nudges: [],
+    finishedEarly: solutions.length < 4, solutions, history, hintsBySlot, explanations: [], nudges: [], engineErrors: [],
     prizeChoices: extra.prizeChoices ?? [],
   };
 }

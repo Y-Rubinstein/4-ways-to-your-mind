@@ -3,7 +3,7 @@ import { syncExecutor } from '../engine/execute';
 import {
   NUDGE_MS, activeSlot, checkNudge, createChallenge, dismissNudge, finishChallenge, selfWrittenCode, previousForEngine,
   recordAttempt, recordReturn, revealHint, triedGroups, withdrawnVerdict, type ChallengeState,
-  AFTER_RETURN_MS, LONG_ABSENCE_MS,
+  AFTER_RETURN_MS, LONG_ABSENCE_MS, recordEngineError, isRepeatedEngineError,
 } from './state';
 
 async function attempt(state: ChallengeState, slot: number, code: string, now: number) {
@@ -270,5 +270,34 @@ describe('החלטה 79: זמן חשיפת רמז', () => {
       { id: 'math-1', msFromSlotStart: 12_000 },
       { id: 'math-2', msFromSlotStart: null },
     ]);
+  });
+});
+
+describe('החלטה 80: תקלה פנימית במנוע', () => {
+  test('נרשמת ב-engineErrors, לא בהיסטוריה, והמשבצת נשארת פעילה', () => {
+    const s = recordEngineError(createChallenge('n', 0), { slot: 0, code: 'x => 12 - x', message: 'boom' });
+    expect(s.history).toEqual([]);
+    expect(s.slots[0].status).toBe('active');
+    expect(s.slots[0].lastVerdict).toBeNull();
+    expect(s.engineErrors).toEqual([{ slot: 0, code: 'x => 12 - x', message: 'boom' }]);
+  });
+
+  test('תקלה במשבצת שאינה פעילה לא נרשמת', () => {
+    const s = createChallenge('n', 0);
+    expect(recordEngineError(s, { slot: 2, code: 'x', message: 'boom' })).toBe(s);
+  });
+
+  test('אותו קוד (אחרי trim) באותה משבצת — חוזרת; קוד אחר או משבצת אחרת — לא', () => {
+    const s = recordEngineError(createChallenge('n', 0), { slot: 0, code: 'x => 12 - x', message: 'boom' });
+    expect(isRepeatedEngineError(s, 0, '  x => 12 - x\n')).toBe(true);
+    expect(isRepeatedEngineError(s, 0, 'x => 35 / x')).toBe(false);
+    expect(isRepeatedEngineError(s, 1, 'x => 12 - x')).toBe(false);
+    expect(isRepeatedEngineError(createChallenge('n', 0), 0, 'x => 12 - x')).toBe(false);
+  });
+
+  test('finishChallenge מעביר את engineErrors לתוצאה', () => {
+    const s = recordEngineError(createChallenge('n', 0), { slot: 0, code: 'x', message: 'boom' });
+    expect(finishChallenge(s, 1000).engineErrors).toEqual([{ slot: 0, code: 'x', message: 'boom' }]);
+    expect(finishChallenge(createChallenge('n', 0), 1000).engineErrors).toEqual([]);
   });
 });

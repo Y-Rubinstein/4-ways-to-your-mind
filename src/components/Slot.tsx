@@ -20,15 +20,22 @@ export function Feedback({
   verdict,
   previousFamilies = [],
   aiDeclared = false,
+  notice = null,
 }: {
   verdict: AttemptVerdict | null;
   previousFamilies?: readonly FamilyId[];
   aiDeclared?: boolean;
+  /** תקלה פנימית במנוע (החלטה 80): מוצגת במקום המשוב על הניסיון האחרון. */
+  notice?: string | null;
 }) {
   const view = verdict ? describeVerdict(verdict, previousFamilies, aiDeclared) : null;
   return (
     <div className="feedback-slot">
-      {view && (
+      {notice ? (
+        <div className="feedback quiet">
+          <p>{notice}</p>
+        </div>
+      ) : view && (
         <div className={`feedback ${view.tone}`}>
           <p>
             <b>{view.title}</b> {view.message}
@@ -96,6 +103,8 @@ interface SlotProps {
   /** השאלה "איך הקוד נוצר?" פתוחה במשבצת הזו. */
   readonly choosing: boolean;
   readonly focusToken: number;
+  /** הודעה גלויה על תקלה פנימית במנוע (החלטה 80). */
+  readonly engineNotice: string | null;
   /** משפחות הפתרונות שלפני המשבצת — להערת "אותו רעיון, כלי אחר". */
   readonly previousFamilies: readonly FamilyId[];
   readonly onEdit: (next: string, changes: readonly EditChange[]) => void;
@@ -214,7 +223,7 @@ export function Slot(props: SlotProps) {
           ))}
         </ol>
       )}
-      <Feedback verdict={last} />
+      <Feedback verdict={last} notice={props.engineNotice} />
       <ReportButton code={draft} verdict={last} />
       <ExplainInWords
         index={index}

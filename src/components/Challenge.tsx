@@ -18,7 +18,7 @@ interface ChallengeProps {
 
 export function Challenge({ nickname, resume = null, onFinish }: ChallengeProps) {
   const {
-    state, drafts, busy, pendingChoice, announcement, focus, clock,
+    state, drafts, busy, pendingChoice, announcement, engineNotice, focus, clock,
     handleEdit, handleCheck, handleChoice, handleWords, handleHint, handleDismissNudge, handleSaveExplanation,
     handleFinish,
   } = useChallengeController({ nickname, resume, onFinish });
@@ -58,6 +58,7 @@ export function Challenge({ nickname, resume = null, onFinish }: ChallengeProps)
                 checking={busy}
                 choosing={pendingChoice?.slot === i}
                 focusToken={focus.slot === i ? focus.token : 0}
+                engineNotice={engineNotice?.slot === i ? engineNotice.text : null}
                 previousFamilies={state.accepted.filter((a) => a.slot < i).map((a) => a.family)}
                 onEdit={handleEdit(i)}
                 onCheck={() => handleCheck(i)}

@@ -230,3 +230,18 @@ describe('החלטות 66, 67: fetchCommunityStats ו-sendReport', () => {
     expect(report).toEqual({ result_id: saved!.id, code: '12 - x', verdict, note: 'זה חדש' });
   });
 });
+
+describe('החלטה 80: engineErrors נשלח בתוך result, בלי עמודה חדשה', () => {
+  const ERR = { slot: 1, code: 'x => 35 / x', message: 'boom' };
+
+  test('השדה נמצא ב-jsonb של result, והעמודות המסוכמות לא משתנות', async () => {
+    configure();
+    const calls = fakeClient();
+    const result = makeResult({ engineErrors: [ERR] });
+    await saveResult(result);
+    const row = calls[0].payload as Record<string, unknown>;
+    expect((row.result as { engineErrors: unknown }).engineErrors).toEqual([ERR]);
+    expect(Object.keys(row)).not.toContain('engine_errors');
+    expect(summarize(result)).toEqual(summarize(makeResult()));
+  });
+});

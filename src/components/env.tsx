@@ -1,6 +1,7 @@
-// סביבת האתגר: המריץ, העורך, השעון, הנראות והאחסון.
-// בבדיקות מזריקים syncExecutor, textarea, שעון מדומה, נראות מדומה ואחסון בזיכרון.
+// סביבת האתגר: המנוע, המריץ, העורך, השעון, הנראות והאחסון.
+// בבדיקות מזריקים syncExecutor, textarea, שעון מדומה, נראות מדומה ואחסון בזיכרון, ולפעמים מנוע שנכשל (החלטה 80).
 import { createContext, useContext, useEffect, useRef, useState, type ComponentType } from 'react';
+import type { analyze } from '../engine/analyze';
 import type { Executor } from '../engine/execute';
 import { workerExecutor } from '../engine/runner';
 import type { EditChange } from '../challenge/integrity';
@@ -32,6 +33,11 @@ export interface Visibility {
 }
 
 export interface ChallengeEnv {
+  /**
+   * המנוע. בלי — analyze האמיתי, שנטען עם מסך האתגר ולא בבאנדל הראשי.
+   * בבדיקות מזריקים מנוע שזורק, כדי לבדוק תקלה פנימית (החלטה 80).
+   */
+  readonly analyze?: typeof analyze;
   readonly executor: Executor;
   readonly Editor: ComponentType<EditorProps>;
   /** שעון קיר. */

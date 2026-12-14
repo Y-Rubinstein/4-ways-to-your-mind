@@ -168,6 +168,19 @@ export interface ChallengeState {
   readonly history: readonly Attempt[];
   readonly explanations: readonly Explanation[];
   readonly nudges: readonly Nudge[];
+  /** תקלות פנימיות במנוע (החלטה 80). אינן ניסיונות. */
+  readonly engineErrors: readonly EngineError[];
+}
+
+/**
+ * תקלה פנימית במנוע: `analyze` זרק חריגה (החלטה 80). לא שגיאה בקוד של המשתמש,
+ * ולכן לא נרשמת בהיסטוריה ולא נספרת בפרופיל. הקוד נשמר כדי לאתר את הבאג.
+ */
+export interface EngineError {
+  /** 0–3. */
+  readonly slot: number;
+  readonly code: string;
+  readonly message: string;
 }
 
 /** מה שעובר לשלב 3 (הפרופיל). */
@@ -193,6 +206,8 @@ export interface ChallengeResult {
   readonly explanations: readonly Explanation[];
   /** ההצעות למי שנתקע שהוצגו (החלטה 51). */
   readonly nudges: readonly Nudge[];
+  /** תקלות פנימיות במנוע (החלטה 80). נשלחות עם התוצאה, ולא משפיעות על הפרופיל. */
+  readonly engineErrors: readonly EngineError[];
   /**
    * כרטיסי הפרס שהמשתמש פתח במסך הפרופיל, לפי הסדר (החלטות 34, 69).
    * ריק כשהאתגר מסתיים, ומתמלא במסך הפרופיל.
@@ -239,6 +254,7 @@ export function createChallenge(nickname: string, now: number, wallNow: number =
     history: [],
     explanations: [],
     nudges: [],
+    engineErrors: [],
   };
 }
 
@@ -462,6 +478,18 @@ export function dismissNudge(state: ChallengeState, slotIndex: number): Challeng
   };
 }
 
+/** רושם תקלה פנימית במנוע (החלטה 80). לא נוגע בהיסטוריה ובמשבצת. משבצת שאינה פעילה — מתעלם. */
+export function recordEngineError(state: ChallengeState, error: EngineError): ChallengeState {
+  if (state.slots[error.slot]?.status !== 'active') return state;
+  return { ...state, engineErrors: [...state.engineErrors, error] };
+}
+
+/** אותו קוד (אחרי trim) כבר הפיל את המנוע באותה משבצת (החלטה 80). */
+export function isRepeatedEngineError(state: ChallengeState, slot: number, code: string): boolean {
+  const trimmed = code.trim();
+  return state.engineErrors.some((e) => e.slot === slot && e.code.trim() === trimmed);
+}
+
 /**
  * @param now הזמן הפעיל ברגע הלחיצה על "סיימתי".
  * @param wallNow שעון קיר. בלי — ההתחלה ועוד הזמן הפעיל והזמן ברקע.
@@ -482,6 +510,7 @@ export function finishChallenge(state: ChallengeState, now: number, wallNow?: nu
     hintsBySlot: state.slots.map((s) => s.hintReveals),
     explanations: state.explanations,
     nudges: state.nudges,
+    engineErrors: state.engineErrors,
     prizeChoices: [],
   };
 }

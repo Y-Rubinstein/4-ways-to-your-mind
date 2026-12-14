@@ -54,6 +54,7 @@ export function makeResult(overrides: Partial<ChallengeResult> = {}): ChallengeR
     hintsBySlot: [[], [], [], []],
     explanations: [],
     nudges: [],
+    engineErrors: [],
     ...overrides,
   };
 }

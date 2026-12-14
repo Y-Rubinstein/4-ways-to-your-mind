@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 import { syncExecutor, type Executor } from './engine/execute';
+import { analyze } from './engine/analyze';
 import type { ChallengeEnv } from './components/env';
 import { NUDGE_CHECK_MS, SAVE_DRAFT_MS } from './components/Challenge';
 import { TextareaEditor } from './components/TextareaEditor';
@@ -745,5 +746,150 @@ describe('החלטה 78: שמירת התקדמות מקומית', () => {
     cleanup();
     render(<App env={env} />);
     expect(screen.getByRole('heading', { name: /המתמטיקאי/ })).toBeInTheDocument();
+  });
+});
+
+describe('החלטה 80: תקלה פנימית במנוע לא נזקפת לחובת המשתמש', () => {
+  const FIRST = 'משהו השתבש אצלנו, לא אצלך. נסו שוב';
+
+  /** מנתח שנכשל תמיד, או רק בקריאות הראשונות ואחר כך עובר למנוע האמיתי. */
+  function brokenEnv(failures = Infinity) {
+    const base = clockEnv();
+    let calls = 0;
+    const analyzer: ChallengeEnv['analyze'] = async (...args) => {
+      calls++;
+      if (calls <= failures) throw new Error('boom');
+      return analyze(...args);
+    };
+    return { ...base, env: { ...base.env, analyze: analyzer } };
+  }
+
+  const checkButton = (n: number) => within(slot(n)).getByRole('button', { name: 'בדיקה' });
+
+  test('כשל ראשון: הודעה באזור ה-status, בלי ניסיון בהיסטוריה, המשבצת פעילה והבדיקה משתחררת', async () => {
+    const { env, store } = brokenEnv();
+    start(env);
+    const region = status();
+    await submit(1, 'x => 12 - x');
+    expect(status()).toBe(region);
+    expect(region).toHaveTextContent(FIRST);
+    expect(within(slot(1)).queryByText(/לא עובד/)).not.toBeInTheDocument();
+    expect(loadProgress(store)!.state.history).toHaveLength(0);
+    expect(editor(1)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'עורך הקוד של דרך 2' })).not.toBeInTheDocument();
+    expect(checkButton(1)).toHaveTextContent('בדיקה');
+    expect(checkButton(1)).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('אותו קוד (אחרי trim) נכשל שוב באותה משבצת: הצעה להסביר במילים', async () => {
+    const { env } = brokenEnv();
+    start(env);
+    await submit(1, 'x => 12 - x');
+    await submit(1, '  x => 12 - x  ');
+    expect(status()).not.toHaveTextContent(FIRST);
+    expect(status()).toHaveTextContent('אסביר במילים');
+  });
+
+  test('קוד אחר אחרי כשל: שוב כמו בפעם הראשונה', async () => {
+    const { env } = brokenEnv();
+    start(env);
+    await submit(1, 'x => 12 - x');
+    await submit(1, 'x => 35 / x');
+    expect(status()).toHaveTextContent(FIRST);
+  });
+
+  test('אחרי שהמנוע חוזר לעבוד, הניסיון נרשם כרגיל', async () => {
+    const { env } = brokenEnv(1);
+    start(env);
+    await submit(1, 'x => 12 - x');
+    await submit(1, 'x => 12 - x');
+    expect(status()).toHaveTextContent('כיוון חדש!');
+    expect(editor(2)).toBeInTheDocument();
+  });
+
+  test('"סיימתי": engineErrors בתוצאה, והפרופיל לא סופר אותו כניסיון', async () => {
+    const { env, store } = brokenEnv();
+    start(env);
+    await submit(1, 'x => 12 - x');
+    await submit(1, 'x => 12 - x ');
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    await screen.findByRole('region', { name: 'התמדה' });
+    const result = loadLastResult(store)!;
+    expect(result.history).toEqual([]);
+    expect(result.engineErrors).toEqual([
+      { slot: 0, code: 'x => 12 - x', message: 'boom' },
+      { slot: 0, code: 'x => 12 - x ', message: 'boom' },
+    ]);
+    const persistence = screen.getByRole('region', { name: 'התמדה' });
+    expect(within(persistence).getByText('ניסיונות').nextElementSibling).toHaveTextContent('0');
+  });
+
+  test('התקלה נשמרת בהתקדמות, וההודעה השנייה מופיעה גם אחרי "להמשיך"', async () => {
+    const { env, store } = brokenEnv();
+    start(env);
+    await submit(1, 'x => 12 - x');
+    expect(loadProgress(store)!.state.engineErrors).toEqual([{ slot: 0, code: 'x => 12 - x', message: 'boom' }]);
+    cleanup();
+    render(<App env={env} />);
+    fireEvent.click(screen.getByRole('button', { name: /להמשיך/ }));
+    await submit(1, 'x => 12 - x');
+    expect(status()).toHaveTextContent('אסביר במילים');
+  });
+});
+
+describe('החלטה 80: ההודעה על תקלה במנוע גלויה גם במשבצת', () => {
+  const FIRST = 'משהו השתבש אצלנו, לא אצלך. נסו שוב';
+
+  /** מנוע שנכשל ב-`failures` הקריאות הראשונות, ואחר כך עובד כרגיל. */
+  function flakyEnv(failures: number) {
+    const base = clockEnv();
+    let calls = 0;
+    const analyzer: ChallengeEnv['analyze'] = async (...args) => {
+      if (++calls <= failures) throw new Error('boom');
+      return analyze(...args);
+    };
+    return { ...base, env: { ...base.env, analyze: analyzer } };
+  }
+
+  test('כשל ראשון: הטקסט מופיע במשבצת, בלי role נוסף, והפוקוס לא זז', async () => {
+    start(flakyEnv(1).env);
+    type(1, 'x => 12 - x');
+    editor(1).focus();
+    const before = seq();
+    fireEvent.keyDown(editor(1), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(seq()).not.toBe(before));
+    expect(within(slot(1)).getByText(FIRST)).toBeInTheDocument();
+    expect(within(slot(1)).queryByRole('status')).not.toBeInTheDocument();
+    expect(editor(1)).toHaveFocus();
+  });
+
+  test('אותו קוד שוב: במשבצת מופיעה ההצעה להסביר במילים, והכפתור זמין', async () => {
+    start(flakyEnv(2).env);
+    await submit(1, 'x => 12 - x');
+    await submit(1, 'x => 12 - x');
+    expect(within(slot(1)).queryByText(FIRST)).not.toBeInTheDocument();
+    expect(within(slot(1)).getByText(/גם הפעם זה נתקע אצלנו/)).toBeInTheDocument();
+    expect(within(slot(1)).getByRole('button', { name: 'אסביר במילים' })).toBeInTheDocument();
+  });
+
+  test('ניסיון שנדחה מחליף את ההודעה במשוב הרגיל', async () => {
+    start(flakyEnv(1).env);
+    await submit(1, 'x => 12 - x');
+    await submit(1, 'x => x');
+    expect(within(slot(1)).queryByText(FIRST)).not.toBeInTheDocument();
+    expect(within(slot(1)).getByText('לא עובד.')).toBeInTheDocument();
+  });
+
+  test('ניסיון שהתקבל מנקה את ההודעה, והיא לא נשארת בהיסטוריה', async () => {
+    const { env, store } = flakyEnv(1);
+    start(env);
+    await submit(1, 'x => 12 - x');
+    await submit(1, 'x => 12 - x');
+    expect(within(slot(1)).queryByText(FIRST)).not.toBeInTheDocument();
+    expect(within(slot(2)).queryByText(FIRST)).not.toBeInTheDocument();
+    expect(within(slot(1)).getByText('מתמטי · סכום קבוע')).toBeInTheDocument();
+    const history = loadProgress(store)!.state.history;
+    expect(history).toHaveLength(1);
+    expect(JSON.stringify(history)).not.toContain('השתבש');
   });
 });

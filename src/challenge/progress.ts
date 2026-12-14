@@ -86,7 +86,17 @@ function isState(v: unknown): v is ChallengeState {
     && (v.lastLongReturnAt === null || isNum(v.lastLongReturnAt))
     && Array.isArray(v.slots) && v.slots.length === SLOT_COUNT && v.slots.every(isSlot)
     && Array.isArray(v.accepted) && Array.isArray(v.history)
-    && Array.isArray(v.explanations) && Array.isArray(v.nudges);
+    && Array.isArray(v.explanations) && Array.isArray(v.nudges)
+    && (v.engineErrors === undefined || Array.isArray(v.engineErrors));
+}
+
+/**
+ * engineErrors נוסף אחרי גרסה 1 (החלטה 80). שמירה ישנה בלעדיו נטענת עם רשימה ריקה,
+ * ולכן לא היה צורך להעלות את מספר הגרסה.
+ */
+function withEngineErrors<T extends object>(v: T): T & { engineErrors: unknown[] } {
+  const errors = (v as { engineErrors?: unknown }).engineErrors;
+  return { ...v, engineErrors: Array.isArray(errors) ? errors : [] };
 }
 
 function parse(raw: string | null): unknown {
@@ -112,7 +122,7 @@ export function loadProgress(store: KeyValueStore): SavedProgress | null {
     store.removeItem(PROGRESS_KEY);
     return null;
   }
-  return v as unknown as SavedProgress;
+  return { ...v, state: withEngineErrors(v.state as ChallengeState) } as unknown as SavedProgress;
 }
 
 export function saveProgress(
@@ -136,12 +146,13 @@ export function loadLastResult(store: KeyValueStore): ChallengeResult | null {
     && typeof r.nickname === 'string'
     && isNum(r.durationMs)
     && Array.isArray(r.solutions) && Array.isArray(r.history) && Array.isArray(r.hintsBySlot)
-    && Array.isArray(r.explanations) && Array.isArray(r.nudges) && Array.isArray(r.prizeChoices);
+    && Array.isArray(r.explanations) && Array.isArray(r.nudges) && Array.isArray(r.prizeChoices)
+    && (r.engineErrors === undefined || Array.isArray(r.engineErrors));
   if (!ok) {
     store.removeItem(LAST_RESULT_KEY);
     return null;
   }
-  return r as unknown as ChallengeResult;
+  return withEngineErrors(r) as unknown as ChallengeResult;
 }
 
 export function saveLastResult(store: KeyValueStore, result: ChallengeResult): void {

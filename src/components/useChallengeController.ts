@@ -1,16 +1,17 @@
-// הלוגיקה של מסך האתגר: המצב, הטיוטות, מעקב ההדבקה, השמירה במכשיר וההרצה מול המנוע.
+// הלוגיקה של מסך האתגר: המצב, הטיוטות, מעקב ההדבקה, השמירה במכשיר וההרצה מול המנוע (כולל תקלה פנימית בו, החלטה 80).
 // הזמנים נמדדים בשעון פעיל (החלטה 76), וההתקדמות נשמרת במכשיר בלבד (החלטה 78).
 // Challenge.tsx רק מציג את מה שה-hook מחזיר.
 import { useEffect, useRef, useState } from 'react';
-import { analyze, type Verdict } from '../engine/analyze';
+import { analyze as engineAnalyze, type Verdict } from '../engine/analyze';
 import { describeVerdict, feedbackText } from '../challenge/feedback';
 import {
   createIntegrity, declare, freshDraft, isSuspicious, recordEdits, type EditChange, type IntegrityState,
 } from '../challenge/integrity';
 import type { HintId } from '../challenge/hints';
 import {
-  SLOT_COUNT, checkNudge, createChallenge, dismissNudge, finishChallenge, previousForEngine, recordAttempt,
-  recordExplanation, recordReturn, revealHint, selfWrittenCode, withdrawnVerdict, type AttemptInput,
+  SLOT_COUNT, checkNudge, createChallenge, dismissNudge, finishChallenge, isRepeatedEngineError, previousForEngine,
+  recordAttempt, recordEngineError, recordExplanation, recordReturn, revealHint, selfWrittenCode,
+  withdrawnVerdict, type AttemptInput,
   type ChallengeResult, type ChallengeState, type Declaration,
 } from '../challenge/state';
 import { saveProgress, type SavedProgress } from '../challenge/progress';
@@ -43,6 +44,12 @@ export interface Announcement {
   readonly text: string;
 }
 
+/** הודעה גלויה על תקלה פנימית במנוע (החלטה 80). */
+export interface EngineNotice {
+  readonly slot: number;
+  readonly text: string;
+}
+
 export interface ChallengeControllerOptions {
   readonly nickname: string;
   /** אתגר שמור להמשיך ממנו (החלטה 78). */
@@ -56,6 +63,8 @@ export interface ChallengeController {
   readonly busy: boolean;
   readonly pendingChoice: PendingChoice | null;
   readonly announcement: Announcement;
+  /** ההודעה הגלויה על תקלה פנימית במנוע, במשבצת שבה קרתה (החלטה 80). לא Verdict ולא נשמרת. */
+  readonly engineNotice: EngineNotice | null;
   readonly focus: { readonly slot: number; readonly token: number };
   readonly clock: ActiveClock;
   readonly handleEdit: (slot: number) => (next: string, changes: readonly EditChange[]) => void;
@@ -69,7 +78,7 @@ export interface ChallengeController {
 }
 
 export function useChallengeController({ nickname, resume, onFinish }: ChallengeControllerOptions): ChallengeController {
-  const { executor, now, storage } = useEnv();
+  const { analyze = engineAnalyze, executor, now, storage } = useEnv();
   const clock = useActiveClock(resume?.activeMs ?? 0, {
     onReturn: (hiddenMs) => {
       commit(recordReturn(stateRef.current, hiddenMs, clock.active()));
@@ -86,6 +95,7 @@ export function useChallengeController({ nickname, resume, onFinish }: Challenge
   const [busy, setBusy] = useState(false);
   const [pendingChoice, setPendingChoice] = useState<PendingChoice | null>(null);
   const [announcement, setAnnouncement] = useState<Announcement>({ id: 0, text: '' });
+  const [engineNotice, setEngineNotice] = useState<EngineNotice | null>(null);
   const [focus, setFocus] = useState({ slot: 0, token: 0 });
 
   // המצב העדכני, לקריאה אחרי await בלי closure ישן.
@@ -112,6 +122,8 @@ export function useChallengeController({ nickname, resume, onFinish }: Challenge
   };
   const announce = (text: string) => setAnnouncement((a) => ({ id: a.id + 1, text }));
   const focusEditor = (slot: number) => setFocus((f) => ({ slot, token: f.token + 1 }));
+  /** ההודעה על תקלה במנוע נעלמת בניסיון הבא במשבצת, בהחלפת פתרון ובהסבר במילים (החלטה 80). */
+  const clearEngineNotice = (slot: number) => setEngineNotice((n) => (n?.slot === slot ? null : n));
 
   /** שומר את המצב והטיוטות במכשיר (החלטה 78). אחרי "סיימתי" — לא שומרים יותר. */
   function persist() {
@@ -170,10 +182,26 @@ export function useChallengeController({ nickname, resume, onFinish }: Challenge
     setBusy(true);
     const job = (async () => {
       try {
-        const verdict = adjust(await analyze(input.code, previousForEngine(stateRef.current), executor));
+        let raw: Verdict;
+        try {
+          raw = await analyze(input.code, previousForEngine(stateRef.current), executor);
+        } catch (error) {
+          // החלטה 80: תקלה פנימית במנוע. שגיאות בקוד של המשתמש מגיעות כ-Verdict ולא כחריגה.
+          const repeated = isRepeatedEngineError(stateRef.current, input.slot, input.code);
+          const message = error instanceof Error ? error.message : String(error);
+          commit(recordEngineError(stateRef.current, { slot: input.slot, code: input.code, message }));
+          persist();
+          // הפוקוס לא זז: "אסביר במילים" כבר נמצא במשבצת.
+          const text = repeated ? UI_TEXTS.engineErrorAgain : UI_TEXTS.engineError;
+          setEngineNotice({ slot: input.slot, text });
+          announce(text);
+          return;
+        }
+        const verdict = adjust(raw);
         const before = stateRef.current;
         const previousFamilies = before.accepted.map((a) => a.family);
         const next = checkNudge(recordAttempt(before, { ...input, verdict }, clickedAt), clickedAt);
+        clearEngineNotice(input.slot);
         commit(next);
         persist();
         announce(feedbackText(describeVerdict(verdict, previousFamilies, input.declared === 'ai')));
@@ -220,6 +248,7 @@ export function useChallengeController({ nickname, resume, onFinish }: Challenge
       integrity.current[slot] = freshDraft({ ...track, foreign: [...track.foreign, code.trim()] });
       setDraft(slot, '');
       persist();
+      clearEngineNotice(slot);
       announce(feedbackText(describeVerdict(withdrawnVerdict())));
       focusEditor(slot);
       return;
@@ -270,12 +299,13 @@ export function useChallengeController({ nickname, resume, onFinish }: Challenge
 
   const handleSaveExplanation = (slot: number, text: string, message: string) => {
     commit(recordExplanation(stateRef.current, slot, text, clock.active()));
+    clearEngineNotice(slot);
     persist();
     announce(message);
   };
 
   return {
-    state, drafts, busy, pendingChoice, announcement, focus, clock,
+    state, drafts, busy, pendingChoice, announcement, engineNotice, focus, clock,
     handleEdit, handleCheck, handleChoice, handleWords, handleHint, handleDismissNudge, handleSaveExplanation,
     handleFinish,
   };
