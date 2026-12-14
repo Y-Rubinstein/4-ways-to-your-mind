@@ -104,11 +104,11 @@ function Comparison({ result, stats }: { result: ChallengeResult; stats: Communi
 
       <div className="community-originality">
         <div className="originality-figure">
-          <h4 className="metric-title mono">{T.originality}</h4>
+          <h4 className="metric-title">{T.originality}</h4>
           {percentile !== null && score !== null ? (
             <>
               <p className="originality-number mono" aria-hidden="true">{percentile}</p>
-              <p className="mono originality-unit" aria-hidden="true">{T.percentileLabel}</p>
+              <p className="originality-unit" aria-hidden="true">{T.percentileLabel}</p>
               <p className="metric-value">{T.percentile(percentile)}</p>
               <p className="muted originality-score">{T.score(score)}</p>
             </>
@@ -197,7 +197,7 @@ function Comparison({ result, stats }: { result: ChallengeResult; stats: Communi
 function Distribution({ title, rows }: { title: string; rows: readonly DistributionRow[] }) {
   return (
     <section className="metric" aria-label={title}>
-      <h5 className="metric-title mono">{title}</h5>
+      <h5 className="metric-title">{title}</h5>
       <ul className="dist">
         {rows.map((r) => (
           <li key={r.key} className={r.mine ? 'dist-row mine' : 'dist-row'}>

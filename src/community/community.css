@@ -43,7 +43,7 @@
 }
 
 .report-open {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-3);
 }
 
@@ -89,7 +89,7 @@
 }
 
 .btn-small:hover:not(:disabled) {
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
 }
 
 .btn-small:disabled {
@@ -137,7 +137,8 @@
 }
 
 .originality-unit {
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ink-2);
 }
 
@@ -156,7 +157,7 @@
 
 .rarity-list li {
   padding: 8px 12px;
-  border-inline-start: 3px solid var(--ink);
+  border-inline-start: 4px solid var(--ink);
   background: var(--paper);
 }
 

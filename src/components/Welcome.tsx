@@ -44,7 +44,7 @@ export function Welcome({ nickname, onReroll, onStart, resume }: WelcomeProps) {
       <Topbar />
       <main>
         <section className="hero">
-          <p className="eyebrow mono">
+          <p className="eyebrow">
             <span className="idx">01</span> {UI_TEXTS.welcomeEyebrow}
           </p>
           <h1 className="display">{UI_TEXTS.appName}</h1>
@@ -56,7 +56,7 @@ export function Welcome({ nickname, onReroll, onStart, resume }: WelcomeProps) {
               </p>
 
               <div className="banned">
-                <span className="banned-label mono">{UI_TEXTS.bannedLabel}</span>
+                <span className="banned-label">{UI_TEXTS.bannedLabel}</span>
                 <ul aria-label={UI_TEXTS.bannedAria}>
                   {BANNED.map((r) => (
                     <li key={r} className="mono" dir="ltr">
@@ -70,7 +70,7 @@ export function Welcome({ nickname, onReroll, onStart, resume }: WelcomeProps) {
 
               <div className="start">
                 <div className="nick">
-                  <span className="nick-label mono">{UI_TEXTS.nicknameLabel}</span>
+                  <span className="nick-label">{UI_TEXTS.nicknameLabel}</span>
                   <span className="nick-value" aria-live="polite" data-testid="nickname">
                     {nickname}
                   </span>

@@ -35,7 +35,7 @@
   /* Type */
   --font-display: 'Karantina', 'IBM Plex Sans Hebrew', system-ui, sans-serif;
   --font-body: 'IBM Plex Sans Hebrew', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Code', monospace;
+  --font-mono: 'IBM Plex Mono', 'IBM Plex Sans Hebrew', ui-monospace, 'Cascadia Code', monospace;
 
   /* Space & shape */
   --gutter: clamp(16px, 4vw, 48px);

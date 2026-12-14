@@ -76,10 +76,29 @@
   margin: 0;
   padding-bottom: 8px;
   border-bottom: 1px dashed var(--ink-3);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ink-2);
-  letter-spacing: 0.04em;
+}
+
+/* מדד שעוד לא זמין: נראה כמו משבצת נעולה (החלטה 40). */
+.metric.is-pending {
+  border-style: dashed;
+  border-color: var(--ink-3);
+  background: var(--paper-2);
+}
+
+/* הרוחב הוא המדד המרכזי: כרטיס כפול ברוחב, עם סימני קבוצה גדולים. */
+@media (min-width: 761px) {
+  .metric.metric-breadth {
+    grid-column: span 2;
+  }
+
+  .metric-breadth .breadth .group-mark {
+    width: 72px;
+    height: 54px;
+    font-size: 24px;
+  }
 }
 
 .metric-value {
@@ -115,7 +134,8 @@
 
 .level-path-n {
   min-width: 52px;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ink-3);
 }
 
@@ -193,12 +213,15 @@
 }
 
 .mini-stats dt {
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--ink-3);
 }
 
 .mini-stats dd {
   margin: 0;
+  font-family: var(--font-mono);
+  font-feature-settings: 'zero' 1;
   font-size: 22px;
   font-weight: 600;
 }
@@ -302,10 +325,11 @@
 /* ---------- Summary headline (decision 70) ---------- */
 .summary-headline {
   margin: 0 0 18px;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: clamp(30px, 4.2vw, 46px);
-  line-height: 1.05;
+  max-width: 48ch;
+  font-size: clamp(19px, 1.8vw, 22px);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink-2);
 }
 
 /* שורת הסבר מתחת לכותרת של סעיף (פרסים, תובנות, הסברים במילים). */
@@ -506,12 +530,13 @@
   gap: 12px;
   padding: 12px;
   border: 1px solid var(--rule-strong);
-  border-inline-start: 6px solid var(--g);
+  border-inline-start: 4px solid var(--g);
   background: var(--paper);
 }
 
 .raw-level {
   font-size: 13px;
+  font-weight: 500;
 }
 
 .raw-solutions code {
@@ -526,7 +551,7 @@
   flex-basis: 100%;
   margin: 0;
   padding: 6px 12px;
-  border-inline-start: 3px solid var(--ink-3);
+  border-inline-start: 4px solid var(--ink-3);
   font-size: 15px;
   color: var(--ink-2);
 }
@@ -562,7 +587,7 @@
 .insights li {
   padding-block: 4px;
   padding-inline-start: 14px;
-  border-inline-start: 2px solid var(--ink);
+  border-inline-start: 4px solid var(--ink);
   color: var(--ink-2);
   line-height: 1.6;
 }

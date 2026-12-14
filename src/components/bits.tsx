@@ -115,7 +115,7 @@ export function Topbar({ children }: { children?: ReactNode }) {
         <span className="brand-name">{UI_TEXTS.appName}</span>
       </div>
       <div className="topbar-side">
-        {children ?? <span className="mono topbar-meta">{UI_TEXTS.appMeta}</span>}
+        {children ?? <span className="topbar-meta">{UI_TEXTS.appMeta}</span>}
       </div>
     </header>
   );

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef } from 'react';
 import { getFamily, getGroup, type FamilyId } from '../engine/families';
 import { describeVerdict } from '../challenge/feedback';
+import { TEXTS } from '../engine/texts';
 import { HINTS_PER_SLOT, hintText } from '../challenge/hints';
 import type { AcceptedSolution, AttemptVerdict, SlotState } from '../challenge/state';
 import { UI_TEXTS } from '../challenge/texts';
@@ -128,11 +129,11 @@ export function Slot(props: SlotProps) {
     return (
       <li className="slot is-locked" aria-labelledby={headingId}>
         <div className="slot-head">
-          <h3 id={headingId} className="slot-n mono">
+          <h3 id={headingId} className="slot-n">
             {way}
           </h3>
         </div>
-        <p className="locked mono">{UI_TEXTS.lockedAfter(index)}</p>
+        <p className="locked">{UI_TEXTS.lockedAfter(index)}</p>
       </li>
     );
   }
@@ -143,9 +144,13 @@ export function Slot(props: SlotProps) {
     return (
       <li className="slot is-done" data-group={family.group} aria-labelledby={headingId}>
         <div className="slot-head">
-          <h3 id={headingId} className="slot-n mono">
+          <h3 id={headingId} className="slot-n">
             {way}
           </h3>
+          {/* חותמת דקורטיבית: ההכרזה לקורא המסך כבר עוברת באזור ה-status של Challenge. */}
+          <span className="stamp slot-stamp" data-group={family.group} aria-hidden="true">
+            {TEXTS.accepted}
+          </span>
           <span className="tag" data-group={family.group}>
             {group.name} · {family.name}
           </span>
@@ -159,7 +164,7 @@ export function Slot(props: SlotProps) {
         <Feedback verdict={slot.lastVerdict} previousFamilies={previousFamilies} aiDeclared={solution.aiDeclared} />
         <ReportButton code={solution.code} verdict={slot.lastVerdict} />
         <div className="slot-foot">
-          <span className="status ok mono">{UI_TEXTS.works}</span>
+          <span className="status ok">{UI_TEXTS.works}</span>
           {solution.aiDeclared ? (
             <span className="tag-quiet">{UI_TEXTS.aiDeclaredTag}</span>
           ) : solution.viaWords ? (
@@ -178,10 +183,10 @@ export function Slot(props: SlotProps) {
   return (
     <li className={`slot is-active${warn ? ' is-warn' : ''}`} aria-labelledby={headingId}>
       <div className="slot-head">
-        <h3 id={headingId} className="slot-n mono">
+        <h3 id={headingId} className="slot-n">
           {way}
         </h3>
-        <span className="live mono" aria-hidden="true">
+        <span className="live" aria-hidden="true">
           <span className="live-dot" /> {UI_TEXTS.editorLive}
         </span>
       </div>
@@ -208,7 +213,7 @@ export function Slot(props: SlotProps) {
         </button>
         <button
           type="button"
-          className="btn-hint mono"
+          className="btn-hint"
           onClick={onHint}
           disabled={hintsLeft === 0}
           aria-disabled={busy || undefined}

@@ -41,6 +41,36 @@
   border-inline-start-color: var(--g);
 }
 
+.slot.is-done .slot-head {
+  flex-wrap: wrap;
+}
+
+/* רגע ההצלחה: חותמת בצבע הקבוצה, שננחתת פעם אחת כשהמשבצת מתקבלת. */
+.slot .slot-stamp {
+  margin-inline-end: auto;
+  border-color: var(--g);
+  outline-color: var(--g);
+  color: var(--g);
+  font-size: 18px;
+  animation: stamp-in 250ms var(--ease) both;
+}
+
+.slot .slot-stamp[data-group='struct'],
+.slot .slot-stamp[data-group='break'] {
+  color: var(--ink);
+}
+
+@keyframes stamp-in {
+  from { transform: scale(1.15) rotate(-6deg); }
+  to { transform: scale(1) rotate(-2.5deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot .slot-stamp {
+    animation: none;
+  }
+}
+
 /* Locked: dashed outline on a darker sheet, no gradient pattern */
 .challenge .slot.is-locked {
   background: var(--paper-2);
@@ -92,13 +122,13 @@
   background: var(--ink);
   color: var(--paper);
   font-weight: 600;
-  box-shadow: 3px 3px 0 var(--signal);
+  box-shadow: 4px 4px 0 var(--signal);
   transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 
 .btn-check:hover:not(:disabled):not([aria-disabled="true"]) {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--signal);
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--signal);
 }
 
 .btn-check:disabled,
@@ -117,6 +147,7 @@
   border-radius: var(--radius);
   background: none;
   font-size: 14px;
+  font-weight: 500;
 }
 
 .btn-hint:hover:not(:disabled):not([aria-disabled="true"]) {
@@ -234,7 +265,7 @@
 }
 
 .btn-secondary:hover {
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
 }
 
 /* ---------- Narrow screens ---------- */

@@ -27,7 +27,7 @@ export function Challenge({ nickname, resume = null, onFinish }: ChallengeProps)
   return (
     <div className="page">
       <Topbar>
-        <span className="mono topbar-nick">{state.nickname}</span>
+        <span className="topbar-nick">{state.nickname}</span>
         <QuietClock elapsed={() => clock.active() - state.activeStart} />
       </Topbar>
 

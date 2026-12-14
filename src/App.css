@@ -35,9 +35,9 @@
 }
 
 .topbar-meta {
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ink-3);
-  letter-spacing: 0.02em;
 }
 
 .idx {
@@ -48,12 +48,13 @@
 
 /* ---------- Hero ---------- */
 .hero {
-  padding-block: clamp(40px, 8vw, 96px) clamp(48px, 8vw, 104px);
+  padding-block: clamp(32px, 4vw, 64px) clamp(48px, 8vw, 104px);
   border-bottom: 1px solid var(--rule-strong);
 }
 
 .eyebrow {
   font-size: 13px;
+  font-weight: 500;
   color: var(--ink-2);
   display: flex;
   gap: 12px;
@@ -62,7 +63,8 @@
 .display {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(96px, 22vw, 280px);
+  /* גם גובה המסך מגביל, כדי שכפתור ההתחלה ייראה בלי גלילה גם ב-1366×768. */
+  font-size: clamp(96px, min(22vw, 26vh), 240px);
   line-height: 0.78;
   letter-spacing: -0.01em;
   margin-block: 20px clamp(32px, 5vw, 56px);
@@ -80,6 +82,7 @@
   line-height: 1.45;
   font-weight: 300;
   max-width: 30ch;
+  text-wrap: pretty;
 }
 
 .num {
@@ -100,6 +103,7 @@
 
 .banned-label {
   font-size: 13px;
+  font-weight: 500;
   color: var(--ink-3);
 }
 
@@ -147,7 +151,8 @@
 }
 
 .nick-label {
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--ink-3);
 }
 
@@ -348,7 +353,7 @@
 }
 
 .slot.is-done {
-  border-inline-start: 6px solid var(--g-math);
+  border-inline-start: 4px solid var(--g-math);
 }
 
 .slot.is-active {
@@ -382,6 +387,7 @@
 
 .locked {
   font-size: 13px;
+  font-weight: 500;
   color: var(--ink-3);
 }
 
@@ -398,8 +404,15 @@
 [data-group='struct'] { --g: var(--g-struct); }
 [data-group='break'] { --g: var(--g-break); }
 
+/* ענבר וכתום בהירים מדי לטקסט בצבע הנייר: דיו, כמו ב-.group-mark. */
+.tag[data-group='struct'],
+.tag[data-group='break'] {
+  color: var(--ink);
+}
+
 .status {
   font-size: 13px;
+  font-weight: 500;
 }
 .status.ok {
   color: var(--ok);
@@ -410,6 +423,7 @@
   align-items: center;
   gap: 8px;
   font-size: 12px;
+  font-weight: 500;
   color: var(--ink-2);
 }
 
@@ -490,8 +504,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* האיור בא אחרי כפתור ההתחלה, ומצטמצם כדי לא לגלוש ב-320px. */
   .swap {
-    order: -1;
+    padding: 20px 12px;
+  }
+
+  .swap-row {
+    font-size: 24px;
   }
 
   .btn-primary {

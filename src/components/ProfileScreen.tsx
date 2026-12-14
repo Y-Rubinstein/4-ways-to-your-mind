@@ -15,10 +15,10 @@ import { BlankMark, GroupMark, KeyMark, LevelMeter, Topbar, formatDuration } fro
 import { useActiveClock } from './env';
 import { CommunityPanel } from '../community/CommunityPanel';
 
-function Metric({ title, children }: { title: string; children: ReactNode }) {
+function Metric({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
   return (
-    <section className="metric" aria-label={title}>
-      <h4 className="metric-title mono">{title}</h4>
+    <section className={className ? `metric ${className}` : 'metric'} aria-label={title}>
+      <h4 className="metric-title">{title}</h4>
       {children}
     </section>
   );
@@ -27,7 +27,7 @@ function Metric({ title, children }: { title: string; children: ReactNode }) {
 function Breadth({ profile }: { profile: Profile }) {
   const { count, groups } = profile.breadth;
   return (
-    <Metric title={T.breadth}>
+    <Metric title={T.breadth} className="metric-breadth">
       <div className="breadth" role="img" aria-label={`${T.breadth}: ${T.breadthOf(count)}`}>
         {CORE_GROUPS.map((g) => (
           <GroupMark key={g} group={g} off={!groups.includes(g)} />
@@ -44,7 +44,7 @@ function LevelPath({ profile }: { profile: Profile }) {
       <ol className="level-path">
         {profile.levelPath.map((level, i) => (
           <li key={i}>
-            <span className="mono level-path-n">{T.way(i + 1)}</span>
+            <span className="level-path-n">{T.way(i + 1)}</span>
             {level === 'words' ? (
               <span className="level-path-none">{T.byWords}</span>
             ) : level === 'ai' ? (
@@ -134,7 +134,7 @@ function Persistence({ profile }: { profile: Profile }) {
   const p = profile.persistence;
   return (
     <Metric title={T.persistence}>
-      <dl className="mini-stats mono">
+      <dl className="mini-stats">
         <div><dt>{T.attempts}</dt><dd>{p.attempts}</dd></div>
         <div><dt>{T.similar}</dt><dd>{p.similar}</dd></div>
         <div><dt>{T.rejected}</dt><dd>{p.rejected}</dd></div>
@@ -299,14 +299,14 @@ export function ProfileScreen({
   return (
     <div className="page profile">
       <Topbar>
-        <span className="mono topbar-nick">{result.nickname}</span>
+        <span className="topbar-nick">{result.nickname}</span>
         <span className="quiet-clock mono" dir="ltr">{formatDuration(result.durationMs)}</span>
       </Topbar>
       <main>
         <section className="block" aria-labelledby="profile-title" aria-describedby="profile-headline">
           <div className="block-head">
             <span className="idx mono">03</span>
-            <p className="eyebrow mono">{T.title}</p>
+            <p className="eyebrow">{T.title}</p>
           </div>
           <p id="profile-headline" className="summary-headline">{headline}</p>
           <div className="archetype" data-group={archetypeGroup}>
@@ -331,7 +331,7 @@ export function ProfileScreen({
             <Independence profile={profile} />
             <Pace profile={profile} />
             <Persistence profile={profile} />
-            <Metric title={T.originality}>
+            <Metric title={T.originality} className="is-pending">
               <p className="muted">{T.originalityLater}</p>
             </Metric>
           </div>
@@ -363,7 +363,7 @@ export function ProfileScreen({
                 const family = getFamily(s.family);
                 return (
                   <li key={s.slot} data-group={s.group} aria-label={T.way(s.slot + 1)}>
-                    <span className="mono raw-level">{T.way(s.slot + 1)}</span>
+                    <span className="raw-level">{T.way(s.slot + 1)}</span>
                     <span className="tag" data-group={s.group}>
                       {getGroup(s.group).name} · {family.name}
                     </span>
@@ -398,7 +398,7 @@ export function ProfileScreen({
             <ul className="explanations">
               {profile.explanations.map((e, i) => (
                 <li key={i}>
-                  <span className="mono raw-level">{T.way(e.slot + 1)}</span>
+                  <span className="raw-level">{T.way(e.slot + 1)}</span>
                   <blockquote className="words-quote">{e.text}</blockquote>
                 </li>
               ))}

@@ -16,7 +16,7 @@ export const UI_TEXTS = {
   welcomeLead: [
     'כתבו פונקציה שמקבלת ', { num: 5 }, ' או ', { num: 7 }, ' ומחזירה את השני.',
     { br: true },
-    'אחר כך עוד אחת, ועוד שתיים. כל אחת בדרך אחרת.',
+    'אחר כך עוד אחת, ועוד שתיים. כל\u00A0אחת בדרך אחרת.',
   ] as readonly RichPart[],
   bannedLabel: 'אסור:',
   bannedAria: 'אסור להשתמש',

@@ -47,7 +47,7 @@ export function ReportButton({ code, verdict, send = sendReport, configured = is
   if (phase === 'closed') {
     return (
       <div className="report">
-        <button type="button" className="link-button report-open mono" onClick={() => setPhase('writing')}>
+        <button type="button" className="link-button report-open" onClick={() => setPhase('writing')}>
           {T.open}
         </button>
       </div>
