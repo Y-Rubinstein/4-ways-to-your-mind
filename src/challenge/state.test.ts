@@ -2,7 +2,8 @@ import { analyze, type Verdict } from '../engine/analyze';
 import { syncExecutor } from '../engine/execute';
 import {
   NUDGE_MS, activeSlot, checkNudge, createChallenge, dismissNudge, finishChallenge, ownCode, previousForEngine,
-  recordAttempt, revealHint, triedGroups, withdrawnVerdict, type ChallengeState,
+  recordAttempt, recordReturn, revealHint, triedGroups, withdrawnVerdict, type ChallengeState,
+  AFTER_RETURN_MS, LONG_ABSENCE_MS,
 } from './state';
 
 async function attempt(state: ChallengeState, slot: number, code: string, now: number) {
@@ -76,14 +77,15 @@ describe('החלטה 34: היסטוריית ניסיונות מלאה', () => {
   test('ChallengeResult: כינוי, פתרונות, היסטוריה, משך, רמזים, וסיום מוקדם', async () => {
     let s = createChallenge('צבי־ירוק־17', 0);
     s = await attempt(s, 0, 'x => 12 - x', 2000);
-    s = revealHint(s, 1);
+    s = revealHint(s, 1, 30000); // משבצת 2 נפתחה ב-2000
     const result = finishChallenge(s, 60000);
     expect(result).toMatchObject({
       nickname: 'צבי־ירוק־17', startedAt: 0, finishedAt: 60000, durationMs: 60000, finishedEarly: true,
     });
     expect(result.solutions).toHaveLength(1);
     expect(result.history).toHaveLength(1);
-    expect(result.hintsBySlot).toEqual([[], ['bool-1'], [], []]);
+    // החלטה 79: לכל רמז גם זמן החשיפה, בזמן פעיל מפתיחת המשבצת.
+    expect(result.hintsBySlot).toEqual([[], [{ id: 'bool-1', msFromSlotStart: 28000 }], [], []]);
   });
 
   test('ChallengeResult אחרי ארבעה פתרונות אינו סיום מוקדם', async () => {
@@ -202,6 +204,71 @@ describe('החלטה 51: ההצעה למי שנתקע', () => {
     expect(checkNudge(s, NUDGE_MS * 2)).toBe(s);
     expect(finishChallenge(s, NUDGE_MS * 2).nudges).toEqual([
       { slot: 0, reason: 'time', msFromSlotStart: NUDGE_MS, msFromStart: NUDGE_MS, dismissed: true },
+    ]);
+  });
+});
+
+describe('החלטות 76, 77: זמן ברקע ופריצה אחרי הפסקה', () => {
+  test('recordReturn: הזמן ברקע נזקף למשבצת הפעילה ולסך, וסופר חזרות', () => {
+    let s = createChallenge('n', 0);
+    s = recordReturn(s, 10_000, 5000);
+    s = recordReturn(s, 600_000, 8000);
+    expect(s.slots[0].msHidden).toBe(610_000);
+    expect(s.slots[1].msHidden).toBe(0);
+    expect(s).toMatchObject({ backgroundMs: 610_000, returns: 2, lastLongReturnAt: 8000 });
+    const result = finishChallenge(s, 20_000);
+    expect(result).toMatchObject({ durationMs: 20_000, backgroundMs: 610_000, returns: 2 });
+    expect(result.msHiddenBySlot).toEqual([610_000, 0, 0, 0]);
+    // שעון הקיר של הסיום כולל את הזמן ברקע.
+    expect(result.finishedAt).toBe(630_000);
+  });
+
+  test('היעדרות קצרה לא פותחת חלון "אחרי חזרה"', async () => {
+    let s = recordReturn(createChallenge('n', 0), LONG_ABSENCE_MS, 5000);
+    expect(s.lastLongReturnAt).toBeNull();
+    s = await attempt(s, 0, 'x => x', 6000);
+    expect(s.history[0].afterReturn).toBe(false);
+  });
+
+  test('afterReturn: תוך 60 שניות פעילות מחזרה אחרי יותר מ-2 דקות, ולא אחר כך', async () => {
+    let s = recordReturn(createChallenge('n', 0), LONG_ABSENCE_MS + 1, 10_000);
+    s = await attempt(s, 0, 'x => x', 10_000 + AFTER_RETURN_MS);
+    s = await attempt(s, 0, 'x => x + 1', 10_000 + AFTER_RETURN_MS + 1);
+    expect(s.history.map((a) => a.afterReturn)).toEqual([true, false]);
+  });
+
+  test('ניסיון בלי חזרה כלל — afterReturn false', async () => {
+    const s = await attempt(createChallenge('n', 0), 0, 'x => x', 1000);
+    expect(s.history[0].afterReturn).toBe(false);
+  });
+
+  test('פתרון שהתקבל נושא את הזמן ברקע של המשבצת שלו', async () => {
+    let s = recordReturn(createChallenge('n', 0), 30_000, 1000);
+    s = await attempt(s, 0, 'x => 12 - x', 2000);
+    expect(s.accepted[0].msHidden).toBe(30_000);
+    expect(s.slots[1].msHidden).toBe(0);
+  });
+
+  test('createChallenge: שעון קיר נפרד מהזמן הפעיל', async () => {
+    let s = createChallenge('n', 0, 1_700_000_000_000);
+    expect(s).toMatchObject({ startedAt: 1_700_000_000_000, activeStart: 0 });
+    s = await attempt(s, 0, 'x => x', 4000);
+    expect(s.history[0]).toMatchObject({ msFromSlotStart: 4000, msFromStart: 4000 });
+    expect(finishChallenge(s, 9000, 1_700_000_500_000)).toMatchObject({
+      startedAt: 1_700_000_000_000, finishedAt: 1_700_000_500_000, durationMs: 9000,
+    });
+  });
+});
+
+describe('החלטה 79: זמן חשיפת רמז', () => {
+  test('revealHint שומר מזהה וזמן מפתיחת המשבצת; בלי זמן — null', () => {
+    let s = createChallenge('n', 1000);
+    s = revealHint(s, 0, 13_000);
+    s = revealHint(s, 0);
+    expect(s.slots[0].hints).toEqual(['math-1', 'math-2']);
+    expect(s.slots[0].hintReveals).toEqual([
+      { id: 'math-1', msFromSlotStart: 12_000 },
+      { id: 'math-2', msFromSlotStart: null },
     ]);
   });
 });

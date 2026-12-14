@@ -7,14 +7,15 @@ const FINGERPRINT = Array.from({ length: 21 }, (_, i) => 12 - i);
 function solution(slot: number, code: string, family: FamilyId, group: GroupId, level: LevelId): AcceptedSolution {
   return {
     slot, code, family, group, level, fingerprint: FINGERPRINT, isNewGroup: true, stringNote: false,
-    equivalentTo: null, msFromSlotStart: 20_000, hintsBefore: [], attempts: 1, viaWords: false, words: null,
+    equivalentTo: null, msFromSlotStart: 20_000, msHidden: 0, hintsBefore: [], attempts: 1, viaWords: false, words: null,
     wordsParams: null, aiDeclared: false,
   };
 }
 
 function attempt(slot: number, code: string, verdict: AttemptVerdict, msFromStart: number): Attempt {
   return {
-    slot, code, verdict, msFromSlotStart: 10_000, msFromStart, hintsBefore: [], paste: false, inhumanSpeed: false,
+    slot, code, verdict, msFromSlotStart: 10_000, msFromStart, hintsBefore: [], afterReturn: false, paste: false,
+    inhumanSpeed: false,
     aiDeclared: false, selfDeclared: false, nudgeShown: false, viaWords: false, words: null, wordsOutcome: null,
     wordsParams: null,
   };
@@ -45,6 +46,9 @@ export function makeResult(overrides: Partial<ChallengeResult> = {}): ChallengeR
     startedAt: 1_000,
     finishedAt: 126_000,
     durationMs: 125_000,
+    backgroundMs: 0,
+    returns: 0,
+    msHiddenBySlot: [0, 0, 0, 0],
     finishedEarly: true,
     solutions,
     history,

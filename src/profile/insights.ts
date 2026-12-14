@@ -232,18 +232,35 @@ function failureResponse(history: readonly Attempt[]): Insight | null {
 export type HintTiming = 'early' | 'struggle' | 'middle';
 
 /**
- * מתי נחשף הרמז הראשון במשבצת. אין חותמת זמן לחשיפה, ולכן היא נגזרת מהניסיונות:
- * הרמז נחשף אחרי הניסיון האחרון שלא ראה רמז, ולפני הראשון שראה.
+ * מתי נחשף הרמז הראשון במשבצת.
+ * @param revealedMs זמן החשיפה מ-`hintsBySlot` (החלטה 79), בזמן פעיל. כשהוא חסר (תוצאה ישנה),
+ * הזמן נגזר מהניסיונות: הרמז נחשף אחרי הניסיון האחרון שלא ראה רמז, ולפני הראשון שראה.
  */
-export function hintTiming(slotAttempts: readonly Attempt[]): HintTiming {
+export function hintTiming(slotAttempts: readonly Attempt[], revealedMs: number | null = null): HintTiming {
   const before = slotAttempts.filter((a) => a.hintsBefore.length === 0);
   const after = slotAttempts.find((a) => a.hintsBefore.length > 0);
   const failuresBefore = before.filter((a) => a.verdict.kind !== 'accepted').length;
+  if (revealedMs !== null) {
+    if (failuresBefore >= STRUGGLE_HINT_FAILURES || revealedMs > STRUGGLE_HINT_MS) return 'struggle';
+    if (before.length === 0 || revealedMs < EARLY_HINT_MS) return 'early';
+    return 'middle';
+  }
   const atLeastMs = before.length > 0 ? before[before.length - 1].msFromSlotStart : 0;
   if (failuresBefore >= STRUGGLE_HINT_FAILURES || atLeastMs > STRUGGLE_HINT_MS) return 'struggle';
   if (before.length === 0 && (after !== undefined || slotAttempts.length === 0)) return 'early';
   if (after && after.msFromSlotStart < EARLY_HINT_MS) return 'early';
   return 'middle';
+}
+
+/**
+ * זמן החשיפה של הרמז הראשון במשבצת, או null. תוצאה ישנה שומרת מזהה בלבד (מחרוזת),
+ * ולכן הקריאה סובלנית לשתי הצורות.
+ */
+export function firstHintMs(slotHints: readonly unknown[] | undefined): number | null {
+  const first = slotHints?.[0];
+  if (typeof first !== 'object' || first === null) return null;
+  const ms = (first as { msFromSlotStart?: unknown }).msFromSlotStart;
+  return typeof ms === 'number' && Number.isFinite(ms) ? ms : null;
 }
 
 function hintTimingInsight(result: ChallengeResult): Insight | null {
@@ -255,7 +272,7 @@ function hintTimingInsight(result: ChallengeResult): Insight | null {
     const inSlot = result.history.filter((a) => a.slot === slot && !isWithdrawn(a));
     const hinted = (result.hintsBySlot[slot]?.length ?? 0) > 0 || inSlot.some((a) => a.hintsBefore.length > 0);
     if (!hinted) continue;
-    const timing = hintTiming(inSlot);
+    const timing = hintTiming(inSlot, firstHintMs(result.hintsBySlot[slot]));
     if (timing === 'early') early++;
     else if (timing === 'struggle') struggle++;
     else middle++;

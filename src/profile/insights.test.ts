@@ -1,9 +1,11 @@
 import type { Verdict } from '../engine/analyze';
 import { getFamily, type FamilyId, type LevelId } from '../engine/families';
 import type { HintId } from '../challenge/hints';
-import type { AcceptedSolution, Attempt, AttemptVerdict, ChallengeResult, PrizeChoice } from '../challenge/state';
+import type {
+  AcceptedSolution, Attempt, AttemptVerdict, ChallengeResult, HintReveal, PrizeChoice,
+} from '../challenge/state';
 import {
-  buildInsights, failureReaction, hintTiming, pickTopInsights, relativeEditDistance, trajectoryShape,
+  buildInsights, failureReaction, firstHintMs, hintTiming, pickTopInsights, relativeEditDistance, trajectoryShape,
   MIN_STRENGTH, type Insight, type InsightKind,
 } from './insights';
 import { INSIGHT_TEXTS } from './insights.texts';
@@ -40,7 +42,14 @@ interface Step {
   paste?: boolean;
 }
 
-function build(steps: Step[], extra: { hintsBySlot?: HintId[][]; prizeChoices?: PrizeChoice[] } = {}): ChallengeResult {
+interface BuildExtra {
+  hintsBySlot?: HintId[][];
+  /** רמזים עם זמן חשיפה (החלטה 79). גובר על hintsBySlot. */
+  hintReveals?: HintReveal[][];
+  prizeChoices?: PrizeChoice[];
+}
+
+function build(steps: Step[], extra: BuildExtra = {}): ChallengeResult {
   const opened = [0, 0, 0, 0];
   const history: Attempt[] = [];
   const solutions: AcceptedSolution[] = [];
@@ -50,7 +59,7 @@ function build(steps: Step[], extra: { hintsBySlot?: HintId[][]; prizeChoices?: 
     end = Math.max(end, msFromStart);
     const attempt: Attempt = {
       slot: s.slot, code: s.code, verdict: s.verdict, msFromSlotStart: s.ms, msFromStart,
-      hintsBefore: s.hints ?? [], paste: s.paste ?? false, inhumanSpeed: false,
+      hintsBefore: s.hints ?? [], afterReturn: false, paste: s.paste ?? false, inhumanSpeed: false,
       aiDeclared: s.ai ?? false, selfDeclared: false, nudgeShown: false,
       viaWords: s.viaWords ?? false, words: s.viaWords ? 'הסבר במילים' : null, wordsOutcome: null, wordsParams: null,
     };
@@ -60,17 +69,21 @@ function build(steps: Step[], extra: { hintsBySlot?: HintId[][]; prizeChoices?: 
       solutions.push({
         slot: s.slot, code: s.code, family: v.family, group: getFamily(v.family).group, level: v.level,
         fingerprint: FP, isNewGroup: v.isNewGroup, stringNote: false, equivalentTo: v.equivalentTo,
-        msFromSlotStart: s.ms, hintsBefore: s.hints ?? [],
+        msFromSlotStart: s.ms, msHidden: 0, hintsBefore: s.hints ?? [],
         attempts: history.filter((a) => a.slot === s.slot && a.verdict.kind !== 'withdrawn').length,
         viaWords: s.viaWords ?? false, words: attempt.words, wordsParams: null, aiDeclared: s.ai ?? false,
       });
       if (s.slot + 1 < 4) opened[s.slot + 1] = msFromStart;
     }
   }
-  const hintsBySlot = extra.hintsBySlot
-    ?? [0, 1, 2, 3].map((slot) => history.filter((a) => a.slot === slot).at(-1)?.hintsBefore.slice() ?? []);
+  // בלי זמני חשיפה (msFromSlotStart: null), כמו תוצאה ישנה: התובנה נגזרת מהניסיונות.
+  const hintsBySlot: HintReveal[][] = extra.hintReveals
+    ?? (extra.hintsBySlot
+      ?? [0, 1, 2, 3].map((slot) => history.filter((a) => a.slot === slot).at(-1)?.hintsBefore.slice() ?? []))
+      .map((ids) => ids.map((id) => ({ id, msFromSlotStart: null })));
   return {
     nickname: 'ינשוף־כתום־42', startedAt: 0, finishedAt: end + SEC, durationMs: end + SEC,
+    backgroundMs: 0, returns: 0, msHiddenBySlot: [0, 0, 0, 0],
     finishedEarly: solutions.length < 4, solutions, history, hintsBySlot, explanations: [], nudges: [],
     prizeChoices: extra.prizeChoices ?? [],
   };
@@ -218,6 +231,43 @@ describe('3. עיתוי בקשת רמז', () => {
     expect(h.variant).toBe('struggle');
     expect(h.evidence).toMatchObject({ early: 0, struggle: 2 });
     expect(h.text).toContain('מאבק לפני עזרה');
+  });
+
+  test('החלטה 79: עם זמן חשיפה, התובנה משתמשת בו ולא בגזירה מהניסיונות', () => {
+    // בכל משבצת: ניסיון כושל מהיר, רמז אחרי 8 שניות, ופתרון רק אחרי 40 שניות.
+    const steps: Step[] = [
+      { slot: 0, code: 'x => x + 1', verdict: broken, ms: 3 * SEC },
+      { slot: 0, code: 'x => 12 - x', verdict: accepted('constant-sum', 'direct'), ms: 40 * SEC, hints: ['math-1'] },
+      { slot: 1, code: 'x => x + 2', verdict: broken, ms: 3 * SEC },
+      { slot: 1, code: 'x => x ^ 2', verdict: accepted('xor-bits', 'deep'), ms: 40 * SEC, hints: ['bool-1'] },
+    ];
+    // בלי זמנים: הפתרון אחרי הרמז הגיע אחרי 30 שניות, אז "לא ברור" בשתי המשבצות — אין תובנה.
+    expect(byKind(buildInsights(build(steps)), 'hint-timing')).toBeUndefined();
+
+    const timed = build(steps, {
+      hintReveals: [[{ id: 'math-1', msFromSlotStart: 8 * SEC }], [{ id: 'bool-1', msFromSlotStart: 8 * SEC }], [], []],
+    });
+    const h = byKind(buildInsights(timed), 'hint-timing')!;
+    expect(h.variant).toBe('early');
+    expect(h.evidence).toMatchObject({ early: 2, struggle: 0, middle: 0 });
+  });
+
+  test('hintTiming עם זמן חשיפה: מיד, אחרי מאבק, ובאמצע', () => {
+    const [fail] = build([{ slot: 0, code: 'x', verdict: broken, ms: 10 * SEC }]).history;
+    // הגזירה הישנה: "לא ברור". הזמן האמיתי: 20 שניות — מיד.
+    expect(hintTiming([fail])).toBe('middle');
+    expect(hintTiming([fail], 20 * SEC)).toBe('early');
+    // רמז לפני כל ניסיון, אבל אחרי יותר מ-2 דקות — מאבק, גם בלי ניסיונות.
+    expect(hintTiming([], 150 * SEC)).toBe('struggle');
+    expect(hintTiming([fail], 60 * SEC)).toBe('middle');
+  });
+
+  test('firstHintMs: סובלני לצורה הישנה (מזהה בלבד)', () => {
+    expect(firstHintMs([{ id: 'math-1', msFromSlotStart: 5000 }])).toBe(5000);
+    expect(firstHintMs([{ id: 'math-1', msFromSlotStart: null }])).toBeNull();
+    expect(firstHintMs(['math-1'])).toBeNull();
+    expect(firstHintMs([])).toBeNull();
+    expect(firstHintMs(undefined)).toBeNull();
   });
 
   test('hintTiming: רמז בלי ניסיון אחריו, אחרי ניסיון אחד מהיר — לא ברור', () => {

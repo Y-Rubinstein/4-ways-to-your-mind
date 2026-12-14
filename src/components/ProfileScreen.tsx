@@ -12,7 +12,7 @@ import {
   ARCHETYPES, BADGES, PACE_LABELS, PROFILE_TEXTS as T, TRANSITION_LABELS, describeProfile,
 } from '../profile/texts';
 import { BlankMark, GroupMark, KeyMark, LevelMeter, Topbar, formatDuration } from './bits';
-import { useEnv } from './env';
+import { useActiveClock } from './env';
 import { CommunityPanel } from '../community/CommunityPanel';
 
 const CORE: readonly GroupId[] = ['math', 'bool', 'struct'];
@@ -272,14 +272,15 @@ export function ProfileScreen({
   /** נקרא אחרי כל כרטיס שנפתח, עם כל הבחירות עד עכשיו (החלטות 34, 69). */
   onPrizeChoices?: (choices: readonly PrizeChoice[]) => void;
 }) {
-  const { now } = useEnv();
+  // זמן פעיל: זמן ברקע לא נספר בקצב בחירת הפרס (החלטה 76).
+  const clock = useActiveClock();
   const profile = useMemo(() => buildProfile(result), [result]);
   const archetype = ARCHETYPES[profile.archetype];
   const headline = summaryHeadline(profile);
   const sentences = describeProfile(profile);
   const archetypeGroup = profile.solutions.find((s) => !s.aiDeclared && getGroup(s.group).isCore)?.group ?? profile.instinct?.group;
 
-  const [openedAt] = useState(() => now());
+  const [openedAt] = useState(() => clock.active());
   const [prizeChoices, setPrizeChoices] = useState<readonly PrizeChoice[]>(() => result.prizeChoices ?? []);
   const [justOpened, setJustOpened] = useState<PrizeCard | null>(null);
   // Prize insights depend on the live choices, so they come from state, not result (specs/stage-5/insights.md).
@@ -290,7 +291,7 @@ export function ProfileScreen({
   const pathInsights = insights.filter((i) => !i.kind.startsWith('prize-'));
   const prizeInsights = insights.filter((i) => i.kind.startsWith('prize-'));
   const handleOpen = (card: PrizeCard) => {
-    const next = openPrize(prizeChoices, card, prizeKeys(result.solutions), now() - openedAt);
+    const next = openPrize(prizeChoices, card, prizeKeys(result.solutions), clock.active() - openedAt);
     if (next === prizeChoices) return;
     setPrizeChoices(next);
     setJustOpened(card);

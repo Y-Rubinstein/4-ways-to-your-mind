@@ -1,16 +1,44 @@
 // מסך הפתיחה: האתגר, הכללים, הכינוי האקראי וכפתור ההתחלה.
+// אם יש אתגר פתוח מהפעם הקודמת — שורה עם "להמשיך" ו"להתחיל מחדש" (החלטה 78).
 import { Swap, Topbar } from './bits';
 import { PrivacyNote } from '../community/PrivacyNote';
+import { UI_TEXTS } from '../challenge/texts';
 
 const BANNED = ['if', 'switch', '==', '!=', '<', '>', '? :', '&&'];
+
+interface ResumeOffer {
+  readonly onContinue: () => void;
+  readonly onDiscard: () => void;
+}
 
 interface WelcomeProps {
   readonly nickname: string;
   readonly onReroll: () => void;
   readonly onStart: () => void;
+  /** יש אתגר שמור שלא הסתיים. */
+  readonly resume?: ResumeOffer | null;
 }
 
-export function Welcome({ nickname, onReroll, onStart }: WelcomeProps) {
+function ResumeRow({ onContinue, onDiscard }: ResumeOffer) {
+  return (
+    <div className="resume" role="group" aria-label={UI_TEXTS.resumeOpen}>
+      <p className="resume-text">{UI_TEXTS.resumeOpen}</p>
+      <div className="resume-actions">
+        <button type="button" className="btn-secondary" onClick={onContinue}>
+          <span>{UI_TEXTS.resumeContinue}</span>
+          <span className="btn-arrow" aria-hidden="true">
+            ←
+          </span>
+        </button>
+        <button type="button" className="link-button" onClick={onDiscard}>
+          {UI_TEXTS.resumeDiscard}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function Welcome({ nickname, onReroll, onStart, resume }: WelcomeProps) {
   return (
     <div className="page">
       <Topbar />
@@ -40,6 +68,8 @@ export function Welcome({ nickname, onReroll, onStart }: WelcomeProps) {
                   ))}
                 </ul>
               </div>
+
+              {resume && <ResumeRow {...resume} />}
 
               <div className="start">
                 <div className="nick">

@@ -1,10 +1,13 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 import { syncExecutor, type Executor } from './engine/execute';
 import type { ChallengeEnv } from './components/env';
-import { NUDGE_CHECK_MS } from './components/Challenge';
+import { NUDGE_CHECK_MS, SAVE_DRAFT_MS } from './components/Challenge';
 import { TextareaEditor } from './components/TextareaEditor';
-import { NUDGE_MS } from './challenge/state';
+import { NUDGE_MS, createChallenge } from './challenge/state';
+import {
+  PROGRESS_KEY, PROGRESS_VERSION, loadLastResult, loadProgress, memoryStore, saveProgress,
+} from './challenge/progress';
 
 /** שעון מדומה: כל קריאה מתקדמת בשנייה, כך שהזמנים בהיסטוריה צפויים. */
 function testEnv(): Partial<ChallengeEnv> {
@@ -520,5 +523,227 @@ describe('סולם רמזים', () => {
     fireEvent.click(hint());
     expect(within(slot(1)).getByRole('list', { name: 'רמזים' }).children).toHaveLength(3);
     expect(hint()).toBeDisabled();
+  });
+});
+
+// ---- החלטות 76–79: שעון פעיל, זמן ברקע ושמירה מקומית ----
+
+/** נראות מדומה: `set` משנה את המצב ומודיע לכל המאזינים, כמו visibilitychange. */
+function fakeVisibility() {
+  let visible = true;
+  const listeners = new Set<() => void>();
+  return {
+    visibility: {
+      visible: () => visible,
+      subscribe(onChange: () => void) {
+        listeners.add(onChange);
+        return () => void listeners.delete(onChange);
+      },
+    },
+    set(next: boolean) {
+      visible = next;
+      act(() => listeners.forEach((l) => l()));
+    },
+  };
+}
+
+/** שעון ידני, נראות מדומה ואחסון בזיכרון. */
+function clockEnv(store = memoryStore()) {
+  const clock = { t: 0 };
+  const vis = fakeVisibility();
+  const env: Partial<ChallengeEnv> = {
+    executor: syncExecutor, Editor: TextareaEditor, now: () => clock.t, visibility: vis.visibility, storage: store,
+  };
+  return { clock, vis, env, store };
+}
+
+const MIN = 60_000;
+
+describe('החלטות 76, 77: זמן פעיל וזמן ברקע', () => {
+  test('כרטיסייה מוסתרת עשר דקות: הזמן במשבצת לא גדל, msHidden גדל, ו-afterReturn מסומן', async () => {
+    const { clock, vis, env, store } = clockEnv();
+    start(env);
+    clock.t = 10_000;
+    vis.set(false);
+    clock.t += 10 * MIN;
+    vis.set(true);
+    clock.t += 5_000;
+    await submit(1, 'x => x');
+    clock.t += 2 * MIN; // מחוץ לחלון של 60 שניות
+    await submit(1, 'x => 12 - x');
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    await screen.findByRole('heading', { name: /המתמטיקאי/ });
+
+    const result = loadLastResult(store)!;
+    expect(result.history[0]).toMatchObject({ msFromSlotStart: 15_000, msFromStart: 15_000, afterReturn: true });
+    expect(result.history[1]).toMatchObject({ msFromSlotStart: 15_000 + 2 * MIN, afterReturn: false });
+    expect(result.solutions[0]).toMatchObject({ msHidden: 10 * MIN });
+    expect(result).toMatchObject({ backgroundMs: 10 * MIN, returns: 1, durationMs: 15_000 + 2 * MIN });
+    expect(result.msHiddenBySlot).toEqual([10 * MIN, 0, 0, 0]);
+  });
+
+  test('השעון השקט מציג זמן פעיל', () => {
+    const { clock, vis, env } = clockEnv();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      start(env);
+      clock.t = 30_000;
+      vis.set(false);
+      clock.t += 60 * MIN;
+      vis.set(true);
+      clock.t += 15_000;
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByTitle('זמן שעבר')).toHaveTextContent('00:45');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('החלטה 51: ההצעה למי שנתקע לא מופיעה בגלל זמן ברקע', () => {
+    const NUDGE = /נתקעת\?/;
+    const { clock, vis, env } = clockEnv();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      start(env);
+      clock.t = MIN;
+      vis.set(false);
+      clock.t += 3 * NUDGE_MS;
+      act(() => vi.advanceTimersByTime(NUDGE_CHECK_MS));
+      vis.set(true);
+      act(() => vi.advanceTimersByTime(NUDGE_CHECK_MS));
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument();
+      // רק זמן פעיל נספר: עוד 3 דקות גלויות משלימות ל-4.
+      clock.t += NUDGE_MS - MIN;
+      act(() => vi.advanceTimersByTime(NUDGE_CHECK_MS));
+      expect(within(slot(1)).getByText(NUDGE)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('החלטה 79: זמן חשיפת רמז ב-hintsBySlot', () => {
+  test('כל רמז נשמר עם הזמן הפעיל מפתיחת המשבצת', async () => {
+    const { clock, vis, env, store } = clockEnv();
+    start(env);
+    clock.t = 20_000;
+    vis.set(false);
+    clock.t += 30 * MIN;
+    vis.set(true);
+    clock.t += 4_000;
+    fireEvent.click(within(slot(1)).getByRole('button', { name: /רמז/ }));
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    await screen.findByRole('heading', { name: /הסייר/ });
+    expect(loadLastResult(store)!.hintsBySlot[0]).toEqual([{ id: 'math-1', msFromSlotStart: 24_000 }]);
+  });
+});
+
+describe('החלטה 78: שמירת התקדמות מקומית', () => {
+  const OPEN = 'יש לך אתגר פתוח מהפעם הקודמת';
+
+  test('השמירה מתעדכנת אחרי ניסיון ואחרי רמז', async () => {
+    const { env, store } = clockEnv();
+    start(env);
+    await submit(1, 'x => x');
+    expect(loadProgress(store)!.state.history).toHaveLength(1);
+    fireEvent.click(within(slot(1)).getByRole('button', { name: /רמז/ }));
+    expect(loadProgress(store)!.state.slots[0].hints).toEqual(['math-1']);
+  });
+
+  test('הטיוטה נשמרת כשנייה אחרי ההקלדה, ומיד כשהכרטיסייה מוסתרת', () => {
+    const { vis, env, store } = clockEnv();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      start(env);
+      fireEvent.change(editor(1), { target: { value: 'x => 1' } });
+      expect(loadProgress(store)!.drafts[0]).toBe('');
+      act(() => vi.advanceTimersByTime(SAVE_DRAFT_MS));
+      expect(loadProgress(store)!.drafts[0]).toBe('x => 1');
+      fireEvent.change(editor(1), { target: { value: 'x => 12' } });
+      vis.set(false);
+      expect(loadProgress(store)!.drafts[0]).toBe('x => 12');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('"להמשיך": אותו כינוי, אותן משבצות, אותה טיוטה ואותו זמן פעיל; הפער נספר כזמן ברקע', async () => {
+    const { clock, env, store } = clockEnv();
+    render(<App env={env} />);
+    const nick = screen.getByTestId('nickname').textContent!;
+    fireEvent.click(screen.getByRole('button', { name: /מתחילים/ }));
+    clock.t = 20_000;
+    await submit(1, 'x => 12 - x');
+    clock.t = 30_000;
+    fireEvent.change(editor(2), { target: { value: 'x => x ^' } });
+    fireEvent.click(within(slot(2)).getByRole('button', { name: /רמז/ }));
+    cleanup();
+
+    clock.t += 3 * 60 * MIN; // שלוש שעות אחר כך
+    render(<App env={env} />);
+    expect(screen.getByRole('group', { name: OPEN })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /להמשיך/ }));
+
+    expect(screen.getByText(nick)).toBeInTheDocument();
+    expect(within(slot(1)).getByText('מתמטי · סכום קבוע')).toBeInTheDocument();
+    expect(editor(2)).toHaveValue('x => x ^');
+    expect(within(slot(2)).getByRole('list', { name: 'רמזים' }).children).toHaveLength(1);
+
+    clock.t += 10_000;
+    await submit(2, 'x => x ^ 2');
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    await screen.findByRole('heading', { name: /המתמטיקאי/ });
+    const result = loadLastResult(store)!;
+    expect(result.nickname).toBe(nick);
+    expect(result).toMatchObject({ durationMs: 40_000, backgroundMs: 3 * 60 * MIN, returns: 1 });
+    expect(result.history.at(-1)).toMatchObject({ slot: 1, msFromSlotStart: 20_000, afterReturn: true });
+    expect(loadProgress(store)).toBeNull();
+  });
+
+  test('"להתחיל מחדש" מוחק את השמירה', () => {
+    const store = memoryStore();
+    saveProgress(store, { savedAt: 0, activeMs: 0, state: createChallenge('נץ־אדום־11', 0), drafts: ['', '', '', ''] });
+    render(<App env={clockEnv(store).env} />);
+    fireEvent.click(screen.getByRole('button', { name: 'להתחיל מחדש' }));
+    expect(screen.queryByRole('group', { name: OPEN })).not.toBeInTheDocument();
+    expect(loadProgress(store)).toBeNull();
+  });
+
+  test('שמירה מגרסה ישנה נמחקת בשקט, בלי הצעה להמשיך', () => {
+    const state = createChallenge('נץ־אדום־11', 0);
+    const store = memoryStore({
+      [PROGRESS_KEY]: JSON.stringify({ version: PROGRESS_VERSION - 1, savedAt: 0, activeMs: 0, state, drafts: ['', '', '', ''] }),
+    });
+    render(<App env={clockEnv(store).env} />);
+    expect(screen.queryByRole('group', { name: OPEN })).not.toBeInTheDocument();
+    expect(store.data.has(PROGRESS_KEY)).toBe(false);
+  });
+
+  test('טיוטה ששוחזרה היא טקסט של המשתמש: לא נחשדת כהדבקה, גם אחרי גזירה והדבקה שלה', async () => {
+    const code = 'x => [0, 0, 0, 0, 0, 7, 0, 5][x]';
+    const store = memoryStore();
+    saveProgress(store, { savedAt: 0, activeMs: 0, state: createChallenge('נץ־אדום־11', 0), drafts: [code, '', '', ''] });
+    render(<App env={clockEnv(store).env} />);
+    fireEvent.click(screen.getByRole('button', { name: /להמשיך/ }));
+    expect(editor(1)).toHaveValue(code);
+    fireEvent.change(editor(1), { target: { value: '' } });
+    fireEvent.change(editor(1), { target: { value: code } });
+    const before = seq();
+    fireEvent.click(within(slot(1)).getByRole('button', { name: 'בדיקה' }));
+    await waitFor(() => expect(seq()).not.toBe(before));
+    expect(question(1)).not.toBeInTheDocument();
+    expect(within(slot(1)).getByText('מבני נתונים · מערך לפי אינדקס')).toBeInTheDocument();
+  });
+
+  test('אחרי "סיימתי" השמירה נמחקת, והפרופיל שורד רענון', async () => {
+    const { env, store } = clockEnv();
+    start(env);
+    await submit(1, 'x => 12 - x');
+    fireEvent.click(screen.getByRole('button', { name: /סיימתי/ }));
+    await screen.findByRole('heading', { name: /המתמטיקאי/ });
+    expect(loadProgress(store)).toBeNull();
+    cleanup();
+    render(<App env={env} />);
+    expect(screen.getByRole('heading', { name: /המתמטיקאי/ })).toBeInTheDocument();
   });
 });

@@ -1,5 +1,6 @@
 // מצב האתגר והיסטוריית הניסיונות (החלטות 1, 34, 50, 51).
 // פונקציות טהורות: כל פעולה מקבלת מצב וזמן, ומחזירה מצב חדש. React רק מחזיק את המצב.
+// הזמן (`now`) הוא זמן פעיל: רק הזמן שבו הכרטיסייה גלויה (החלטה 76). זמן ברקע נרשם בנפרד.
 import type { Accepted, Verdict } from '../engine/analyze';
 import { getFamily, type FamilyId, type GroupId, type LevelId } from '../engine/families';
 import type { Fingerprint } from '../engine/fingerprint';
@@ -27,12 +28,17 @@ export interface Attempt {
   readonly slot: number;
   readonly code: string;
   readonly verdict: AttemptVerdict;
-  /** אלפיות שנייה מפתיחת המשבצת ועד הלחיצה על "בדיקה". */
+  /** אלפיות שנייה פעילות מפתיחת המשבצת ועד הלחיצה על "בדיקה" (החלטה 76). */
   readonly msFromSlotStart: number;
-  /** אלפיות שנייה מתחילת האתגר. */
+  /** אלפיות שנייה פעילות מתחילת האתגר. */
   readonly msFromStart: number;
   /** הרמזים שנחשפו במשבצת הזו לפני הלחיצה על "בדיקה". */
   readonly hintsBefore: readonly HintId[];
+  /**
+   * "פריצה אחרי הפסקה" (החלטה 77): הניסיון נשלח תוך 60 שניות פעילות מחזרה לכרטיסייה
+   * אחרי היעדרות של יותר מ-2 דקות.
+   */
+  readonly afterReturn: boolean;
   readonly paste: boolean;
   readonly inhumanSpeed: boolean;
   /** המשתמש ענה "כן, השתמשתי ב-AI" (החלטה 50). */
@@ -76,6 +82,8 @@ export interface AcceptedSolution {
   readonly stringNote: boolean;
   readonly equivalentTo: number | null;
   readonly msFromSlotStart: number;
+  /** כמה זמן (שעון קיר) הכרטיסייה הייתה ברקע בזמן שהמשבצת הייתה פתוחה (החלטה 76). */
+  readonly msHidden: number;
   readonly hintsBefore: readonly HintId[];
   /** כמה ניסיונות היו במשבצת עד שהתקבל (כולל המתקבל, בלי ניסיונות שהוחלפו). */
   readonly attempts: number;
@@ -96,7 +104,18 @@ export interface Explanation {
   readonly hintsBefore: readonly HintId[];
 }
 
-/** ההצעה למי שנתקע (החלטה 51): אחרי 3 ניסיונות כושלים במשבצת, או 4 דקות בלי פתרון. */
+/** רמז שנחשף, ומתי: אלפיות שנייה פעילות מפתיחת המשבצת (החלטה 79). null — הזמן לא ידוע. */
+export interface HintReveal {
+  readonly id: HintId;
+  readonly msFromSlotStart: number | null;
+}
+
+/** היעדרות ארוכה מהכרטיסייה: יותר מ-2 דקות (החלטה 77). */
+export const LONG_ABSENCE_MS = 120_000;
+/** ניסיון "אחרי חזרה": תוך 60 שניות פעילות מחזרה אחרי היעדרות ארוכה (החלטה 77). */
+export const AFTER_RETURN_MS = 60_000;
+
+/** ההצעה למי שנתקע (החלטה 51): אחרי 3 ניסיונות כושלים במשבצת, או 4 דקות פעילות בלי פתרון. */
 export const NUDGE_FAILURES = 3;
 export const NUDGE_MS = 240_000;
 
@@ -115,8 +134,13 @@ export type SlotStatus = 'locked' | 'active' | 'done';
 
 export interface SlotState {
   readonly status: SlotStatus;
+  /** הזמן הפעיל שבו המשבצת נפתחה. */
   readonly openedAt: number | null;
   readonly hints: readonly HintId[];
+  /** אותם רמזים, עם זמן החשיפה (החלטה 79). */
+  readonly hintReveals: readonly HintReveal[];
+  /** זמן ברקע (שעון קיר) בזמן שהמשבצת הייתה פתוחה (החלטה 76). */
+  readonly msHidden: number;
   readonly lastVerdict: AttemptVerdict | null;
   /** ההצעה למי שנתקע: לא הוצגה, מוצגת, או נסגרה. מוצגת פעם אחת לכל משבצת. */
   readonly nudge: 'none' | 'shown' | 'dismissed';
@@ -124,7 +148,16 @@ export interface SlotState {
 
 export interface ChallengeState {
   readonly nickname: string;
+  /** שעון קיר: מתי האתגר התחיל. */
   readonly startedAt: number;
+  /** הזמן הפעיל ברגע ההתחלה. כל הזמנים בהיסטוריה נמדדים ממנו (החלטה 76). */
+  readonly activeStart: number;
+  /** סך הזמן שהכרטיסייה הייתה ברקע, בשעון קיר (החלטה 76). */
+  readonly backgroundMs: number;
+  /** כמה פעמים המשתמש חזר לכרטיסייה, כולל המשך של אתגר שמור (החלטה 76). */
+  readonly returns: number;
+  /** הזמן הפעיל של החזרה האחרונה אחרי היעדרות ארוכה, או null (החלטה 77). */
+  readonly lastLongReturnAt: number | null;
   readonly slots: readonly SlotState[];
   readonly accepted: readonly AcceptedSolution[];
   readonly history: readonly Attempt[];
@@ -137,13 +170,20 @@ export interface ChallengeResult {
   readonly nickname: string;
   readonly startedAt: number;
   readonly finishedAt: number;
+  /** זמן פעיל: רק הזמן שבו הכרטיסייה הייתה גלויה (החלטה 76). */
   readonly durationMs: number;
+  /** זמן ברקע, בשעון קיר (החלטה 76). */
+  readonly backgroundMs: number;
+  /** כמה פעמים המשתמש חזר לכרטיסייה (החלטה 76). */
+  readonly returns: number;
+  /** זמן ברקע בכל משבצת, בזמן שהייתה פתוחה (החלטה 76). */
+  readonly msHiddenBySlot: readonly number[];
   /** true אם המשתמש לחץ "סיימתי" לפני 4 פתרונות. */
   readonly finishedEarly: boolean;
   readonly solutions: readonly AcceptedSolution[];
   readonly history: readonly Attempt[];
-  /** כל הרמזים שנחשפו בכל משבצת, גם אם לא היה אחריהם ניסיון. */
-  readonly hintsBySlot: readonly (readonly HintId[])[];
+  /** כל הרמזים שנחשפו בכל משבצת, גם אם לא היה אחריהם ניסיון, עם זמן החשיפה (החלטה 79). */
+  readonly hintsBySlot: readonly (readonly HintReveal[])[];
   /** הסברים במילים, לפי הסדר שבו נכתבו (החלטה 47). */
   readonly explanations: readonly Explanation[];
   /** ההצעות למי שנתקע שהוצגו (החלטה 51). */
@@ -169,14 +209,24 @@ export function withPrizeChoices(result: ChallengeResult, prizeChoices: readonly
   return { ...result, prizeChoices };
 }
 
-export function createChallenge(nickname: string, now: number): ChallengeState {
+/**
+ * @param now הזמן הפעיל ברגע ההתחלה.
+ * @param wallNow שעון קיר. בלי — כמו `now`.
+ */
+export function createChallenge(nickname: string, now: number, wallNow: number = now): ChallengeState {
   return {
     nickname,
-    startedAt: now,
+    startedAt: wallNow,
+    activeStart: now,
+    backgroundMs: 0,
+    returns: 0,
+    lastLongReturnAt: null,
     slots: Array.from({ length: SLOT_COUNT }, (_, i) => ({
       status: i === 0 ? 'active' : 'locked',
       openedAt: i === 0 ? now : null,
       hints: [],
+      hintReveals: [],
+      msHidden: 0,
       lastVerdict: null,
       nudge: 'none',
     })),
@@ -235,6 +285,32 @@ export function wordSlotsUsed(state: ChallengeState): number {
   return state.accepted.filter((a) => a.viaWords).length;
 }
 
+/** הניסיון נשלח תוך 60 שניות פעילות מחזרה אחרי היעדרות ארוכה (החלטה 77). */
+export function isAfterReturn(state: ChallengeState, now: number): boolean {
+  const at = state.lastLongReturnAt;
+  return at !== null && now >= at && now - at <= AFTER_RETURN_MS;
+}
+
+/**
+ * המשתמש חזר לכרטיסייה אחרי `hiddenMs` (שעון קיר) ברקע, או המשיך אתגר שמור (החלטות 76, 78).
+ * הזמן נזקף למשבצת הפעילה ולסך הזמן ברקע. היעדרות של יותר מ-2 דקות פותחת חלון "אחרי חזרה".
+ * @param now הזמן הפעיל ברגע החזרה.
+ */
+export function recordReturn(state: ChallengeState, hiddenMs: number, now: number): ChallengeState {
+  const ms = Math.max(0, hiddenMs);
+  const index = activeSlot(state);
+  const slots = index === null
+    ? state.slots
+    : replaceSlot(state.slots, index, { ...state.slots[index], msHidden: state.slots[index].msHidden + ms });
+  return {
+    ...state,
+    slots,
+    backgroundMs: state.backgroundMs + ms,
+    returns: state.returns + 1,
+    lastLongReturnAt: ms > LONG_ABSENCE_MS ? now : state.lastLongReturnAt,
+  };
+}
+
 /** רושם ניסיון בהיסטוריה. פתרון שהתקבל סוגר את המשבצת ופותח את הבאה (החלטה 1). */
 export function recordAttempt(state: ChallengeState, input: AttemptInput, now: number): ChallengeState {
   const slot = state.slots[input.slot];
@@ -249,8 +325,9 @@ export function recordAttempt(state: ChallengeState, input: AttemptInput, now: n
     code: input.code,
     verdict: input.verdict,
     msFromSlotStart,
-    msFromStart: now - state.startedAt,
+    msFromStart: now - state.activeStart,
     hintsBefore,
+    afterReturn: isAfterReturn(state, now),
     paste: input.paste,
     inhumanSpeed: input.inhumanSpeed,
     aiDeclared,
@@ -279,6 +356,7 @@ export function recordAttempt(state: ChallengeState, input: AttemptInput, now: n
     stringNote: verdict.stringNote,
     equivalentTo: verdict.equivalentTo,
     msFromSlotStart,
+    msHidden: slot.msHidden,
     hintsBefore,
     attempts: history.filter((a) => a.slot === input.slot && a.verdict.kind !== 'withdrawn').length,
     viaWords,
@@ -294,13 +372,24 @@ export function recordAttempt(state: ChallengeState, input: AttemptInput, now: n
   return { ...state, history, slots, accepted: [...state.accepted, solution] };
 }
 
-/** חושף את הרמז הבא במשבצת הפעילה. אחרי שלושה — אין שינוי. */
-export function revealHint(state: ChallengeState, slotIndex: number): ChallengeState {
+/**
+ * חושף את הרמז הבא במשבצת הפעילה. אחרי שלושה — אין שינוי.
+ * @param now הזמן הפעיל ברגע החשיפה (החלטה 79). בלי — הזמן נשמר כ-null.
+ */
+export function revealHint(state: ChallengeState, slotIndex: number, now?: number): ChallengeState {
   const slot = state.slots[slotIndex];
   if (!slot || slot.status !== 'active') return state;
   const hint = nextHint(slot.hints, triedGroups(state));
   if (!hint) return state;
-  return { ...state, slots: replaceSlot(state.slots, slotIndex, { ...slot, hints: [...slot.hints, hint] }) };
+  const msFromSlotStart = now === undefined ? null : Math.max(0, now - (slot.openedAt ?? now));
+  return {
+    ...state,
+    slots: replaceSlot(state.slots, slotIndex, {
+      ...slot,
+      hints: [...slot.hints, hint],
+      hintReveals: [...slot.hintReveals, { id: hint, msFromSlotStart }],
+    }),
+  };
 }
 
 /** שומר הסבר במילים במשבצת הפעילה. טקסט ריק או משבצת לא פעילה — אין שינוי. */
@@ -312,7 +401,7 @@ export function recordExplanation(state: ChallengeState, slotIndex: number, text
     slot: slotIndex,
     text: trimmed,
     msFromSlotStart: now - (slot.openedAt ?? now),
-    msFromStart: now - state.startedAt,
+    msFromStart: now - state.activeStart,
     hintsBefore: slot.hints,
   };
   return { ...state, explanations: [...state.explanations, explanation] };
@@ -330,7 +419,7 @@ export function ownCode(state: ChallengeState): string {
     .join('\n');
 }
 
-/** למה להציג עכשיו את ההצעה למי שנתקע, או null (החלטה 51). */
+/** למה להציג עכשיו את ההצעה למי שנתקע, או null (החלטה 51). הזמן פעיל (החלטה 76). */
 export function nudgeReason(state: ChallengeState, slotIndex: number, now: number): NudgeReason | null {
   const slot = state.slots[slotIndex];
   if (!slot || slot.status !== 'active' || slot.nudge !== 'none') return null;
@@ -352,7 +441,7 @@ export function checkNudge(state: ChallengeState, now: number): ChallengeState {
     slot: index,
     reason,
     msFromSlotStart: now - (slot.openedAt ?? now),
-    msFromStart: now - state.startedAt,
+    msFromStart: now - state.activeStart,
     dismissed: false,
   };
   return {
@@ -373,16 +462,24 @@ export function dismissNudge(state: ChallengeState, slotIndex: number): Challeng
   };
 }
 
-export function finishChallenge(state: ChallengeState, now: number): ChallengeResult {
+/**
+ * @param now הזמן הפעיל ברגע הלחיצה על "סיימתי".
+ * @param wallNow שעון קיר. בלי — ההתחלה ועוד הזמן הפעיל והזמן ברקע.
+ */
+export function finishChallenge(state: ChallengeState, now: number, wallNow?: number): ChallengeResult {
+  const durationMs = now - state.activeStart;
   return {
     nickname: state.nickname,
     startedAt: state.startedAt,
-    finishedAt: now,
-    durationMs: now - state.startedAt,
+    finishedAt: wallNow ?? state.startedAt + durationMs + state.backgroundMs,
+    durationMs,
+    backgroundMs: state.backgroundMs,
+    returns: state.returns,
+    msHiddenBySlot: state.slots.map((s) => s.msHidden),
     finishedEarly: state.accepted.length < SLOT_COUNT,
     solutions: state.accepted,
     history: state.history,
-    hintsBySlot: state.slots.map((s) => s.hints),
+    hintsBySlot: state.slots.map((s) => s.hintReveals),
     explanations: state.explanations,
     nudges: state.nudges,
     prizeChoices: [],

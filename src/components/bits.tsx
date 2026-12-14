@@ -77,8 +77,8 @@ export function formatDuration(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-/** שעון שקט: נמדד ומוצג בקטן, בלי להלחיץ. */
-export function QuietClock({ since, now }: { since: number; now: () => number }) {
+/** שעון שקט: נמדד ומוצג בקטן, בלי להלחיץ. `elapsed` מחזיר זמן פעיל (החלטה 76). */
+export function QuietClock({ elapsed }: { elapsed: () => number }) {
   const [, setTick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), 1000);
@@ -87,7 +87,7 @@ export function QuietClock({ since, now }: { since: number; now: () => number })
   return (
     <span className="quiet-clock mono" dir="ltr" title={UI_TEXTS.elapsed}>
       <span className="visually-hidden">{UI_TEXTS.elapsed}: </span>
-      {formatDuration(now() - since)}
+      {formatDuration(elapsed())}
     </span>
   );
 }

@@ -375,3 +375,29 @@
   border-top: 1.5px solid currentColor;
   transform: rotate(-35deg);
 }
+
+/* ---------- אתגר פתוח מהפעם הקודמת (החלטה 78) ---------- */
+.resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule-strong);
+  border-inline-start: 4px solid var(--signal);
+  background: var(--paper-2);
+}
+
+.resume-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
