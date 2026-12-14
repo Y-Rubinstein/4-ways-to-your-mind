@@ -8,7 +8,7 @@ describe('החלטה 14: כינוי אקראי בלי שם אמיתי', () => {
   });
 
   test('התאמת מין: בעל חיים נקבה מקבל צבע בנקבה', () => {
-    const values = [0.7, 0, 0.5]; // יונה (נקבה), כתום, מספר
+    const values = [0.76, 0, 0.5]; // יונה (נקבה, מקום 15 מתוך 20), כתום, מספר
     let i = 0;
     const nick = generateNickname(() => values[i++ % values.length]);
     expect(nick.split('־')[1]).toBe('כתומה');
