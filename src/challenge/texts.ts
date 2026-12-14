@@ -38,7 +38,8 @@ export const UI_TEXTS = {
   // החלטה 71: הכפתור זמין בכל משבצת פעילה, מהרגע הראשון.
   explainOpen: 'אסביר במילים',
   explainLabel: (n: number) => `ההסבר שלך במילים לדרך ${n}`,
-  explainPlaceholder: 'למשל: לחבר את 5 ו-7, ולהוריד מהסכום את המספר שקיבלתי.',
+  // Must not hint at any solution: describe how to write an idea, not an idea.
+  explainPlaceholder: 'מה עושים עם המספר שמתקבל? כתבו את הרעיון, ואם יש מספרים שמשתתפים בו, כתבו גם אותם.',
   explainSubmit: 'זה הרעיון שלי',
   explainCancel: 'ביטול',
   explainSaved: 'ההסבר נשמר ויופיע בפרופיל, תחת "רעיונות שלא הגיעו לקוד". אפשר להמשיך בקוד, או ללחוץ "סיימתי".',
