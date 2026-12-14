@@ -358,14 +358,6 @@
 .slot.is-locked {
   border-style: dashed;
   border-color: var(--ink-3);
-  background:
-    repeating-linear-gradient(
-      -45deg,
-      transparent 0 9px,
-      rgb(20 20 20 / 0.05) 9px 10px
-    ),
-    var(--paper);
-  justify-content: space-between;
 }
 
 .slot-head {

@@ -9,7 +9,10 @@ export interface KeyValueStore {
   removeItem(key: string): void;
 }
 
-/** עולה בכל שינוי בצורה של מה שנשמר. שמירה מגרסה אחרת נמחקת בשקט. */
+/**
+ * עולה כששדה קיים משנה צורה או כשנוסף שדה חובה. שמירה מגרסה אחרת נמחקת בשקט.
+ * שדה לא חובה עם ברירת מחדל לא מעלה את הגרסה (החלטה 85).
+ */
 export const PROGRESS_VERSION = 1;
 export const PROGRESS_KEY = 'four-ways:progress';
 export const LAST_RESULT_KEY = 'four-ways:last-result';
@@ -29,6 +32,8 @@ export interface SavedProgress {
 interface SavedResult {
   readonly version: number;
   readonly result: ChallengeResult;
+  /** לא חובה (החלטות 83, 85): שמירה ישנה בלעדיו נטענת כרגיל. */
+  readonly saved?: StoredRef;
 }
 
 /** localStorage, בלי לזרוק: מצב פרטי, מכסה מלאה או דפדפן בלי אחסון פשוט לא שומרים. */
@@ -92,7 +97,7 @@ function isState(v: unknown): v is ChallengeState {
 
 /**
  * engineErrors נוסף אחרי גרסה 1 (החלטה 80). שמירה ישנה בלעדיו נטענת עם רשימה ריקה,
- * ולכן לא היה צורך להעלות את מספר הגרסה.
+ * ולכן מספר הגרסה לא עלה: שדה לא חובה עם ברירת מחדל לא מעלה גרסה (החלטה 85).
  */
 function withEngineErrors<T extends object>(v: T): T & { engineErrors: unknown[] } {
   const errors = (v as { engineErrors?: unknown }).engineErrors;
@@ -136,6 +141,19 @@ export function clearProgress(store: KeyValueStore): void {
   store.removeItem(PROGRESS_KEY);
 }
 
+/**
+ * המזהה והסוד של השורה ב-Supabase (`SavedRef`), נשמרים לצד הפרופיל האחרון (החלטה 83),
+ * כדי שבחירת כרטיסי פרס אחרי רענון תגיע לשרת. שדה לא חובה (החלטה 85).
+ */
+export interface StoredRef {
+  readonly id: string;
+  readonly token: string;
+}
+
+function isRef(v: unknown): v is StoredRef {
+  return isObject(v) && typeof v.id === 'string' && typeof v.token === 'string';
+}
+
 /** הפרופיל האחרון, כדי שרענון של הדף לא יאבד אותו. גרסה ישנה או פגומה נמחקת בשקט. */
 export function loadLastResult(store: KeyValueStore): ChallengeResult | null {
   const raw = store.getItem(LAST_RESULT_KEY);
@@ -155,11 +173,26 @@ export function loadLastResult(store: KeyValueStore): ChallengeResult | null {
   return withEngineErrors(r) as unknown as ChallengeResult;
 }
 
-export function saveLastResult(store: KeyValueStore, result: ChallengeResult): void {
-  const saved: SavedResult = { version: PROGRESS_VERSION, result };
-  store.setItem(LAST_RESULT_KEY, JSON.stringify(saved));
+/** המזהה והסוד של הפרופיל האחרון, או null: שמירה ישנה בלעדיהם, או שדה פגום (בלי למחוק את הפרופיל). */
+export function loadLastSavedRef(store: KeyValueStore): StoredRef | null {
+  if (loadLastResult(store) === null) return null;
+  const v = parse(store.getItem(LAST_RESULT_KEY));
+  const saved = isObject(v) ? v.saved : undefined;
+  return isRef(saved) ? { id: saved.id, token: saved.token } : null;
 }
 
+export function saveLastResult(store: KeyValueStore, result: ChallengeResult, saved: StoredRef | null = null): void {
+  const entry: SavedResult = saved ? { version: PROGRESS_VERSION, result, saved } : { version: PROGRESS_VERSION, result };
+  store.setItem(LAST_RESULT_KEY, JSON.stringify(entry));
+}
+
+/** מוסיף את המזהה והסוד לפרופיל האחרון שכבר נשמר. בלי פרופיל שמור (למשל אחרי "להתחיל מחדש") — לא כותב כלום. */
+export function saveLastSavedRef(store: KeyValueStore, saved: StoredRef): void {
+  const result = loadLastResult(store);
+  if (result) saveLastResult(store, result, saved);
+}
+
+/** מוחק את הפרופיל האחרון, ואיתו את המזהה והסוד (החלטה 83). */
 export function clearLastResult(store: KeyValueStore): void {
   store.removeItem(LAST_RESULT_KEY);
 }

@@ -217,6 +217,30 @@ describe('החלטה 50: שלוש התשובות לשאלת ההדבקה — ו�
   });
 });
 
+describe('החלטה 82: ניסיון פסול לתג "לא מוותר" ולקצב "במאבק" — בלי ניסיונות AI', () => {
+  test('שלושה ניסיונות AI שנפסלו לפני פתרון שלו: לא "לא מוותר" ולא "במאבק"', async () => {
+    let s = createChallenge('n', 0);
+    s = await declared(s, 0, 'x => x', 5 * SEC, 'ai');
+    s = await declared(s, 0, 'x => x + 1', 10 * SEC, 'ai');
+    s = await declared(s, 0, 'x => x + 2', 15 * SEC, 'ai');
+    s = await attempt(s, 0, 'x => 12 - x', 20 * SEC);
+    const p = buildProfile(finishChallenge(s, 30 * SEC));
+    expect(p.solutions[0]).toMatchObject({ failuresBefore: 0, pace: 'quick' });
+    expect(p.badges).not.toContain('persistent');
+    expect(p.pace.struggle).toBe(0);
+  });
+
+  test('ניסיונות AI ופסילה של המשתמש: רק הפסילה שלו נספרת', async () => {
+    let s = createChallenge('n', 0);
+    s = await declared(s, 0, 'x => x', 5 * SEC, 'ai');
+    s = await declared(s, 0, 'x => x + 1', 10 * SEC, 'ai');
+    s = await attempt(s, 0, 'x => x + 2', 15 * SEC);
+    s = await attempt(s, 0, 'x => 12 - x', 20 * SEC);
+    const p = buildProfile(finishChallenge(s, 30 * SEC));
+    expect(p.solutions[0]).toMatchObject({ failuresBefore: 1, pace: 'steady' });
+  });
+});
+
 describe('החלטה 3: תנאי מוסווה', () => {
   test('תנאי מוסווה — תג "אומץ ותעוזה" ונספר בפסילות', async () => {
     let s = createChallenge('n', 0);

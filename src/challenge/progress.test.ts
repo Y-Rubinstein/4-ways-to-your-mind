@@ -1,7 +1,7 @@
 import { createChallenge, finishChallenge } from './state';
 import {
   LAST_RESULT_KEY, PROGRESS_KEY, PROGRESS_VERSION, clearProgress, loadLastResult, loadProgress, memoryStore,
-  saveLastResult, saveProgress,
+  saveLastResult, saveProgress, clearLastResult, loadLastSavedRef, saveLastSavedRef,
 } from './progress';
 
 const drafts = ['x => 12 -', '', '', ''];
@@ -94,5 +94,48 @@ describe('החלטה 80: engineErrors בשמירה המקומית', () => {
     const { engineErrors: _, ...old } = result;
     const oldStore = memoryStore({ [LAST_RESULT_KEY]: JSON.stringify({ version: PROGRESS_VERSION, result: old }) });
     expect(loadLastResult(oldStore)!.engineErrors).toEqual([]);
+  });
+});
+
+describe('החלטות 83, 85: המזהה והסוד של השורה נשמרים עם הפרופיל האחרון', () => {
+  const REF = { id: 'row-1', token: 'secret-1' };
+  const result = () => finishChallenge(createChallenge('n', 0), 1000);
+
+  test('נשמרים ונטענים; saveLastSavedRef מוסיף אותם לפרופיל שכבר נשמר', () => {
+    const store = memoryStore();
+    saveLastResult(store, result());
+    expect(loadLastSavedRef(store)).toBeNull();
+    saveLastSavedRef(store, REF);
+    expect(loadLastSavedRef(store)).toEqual(REF);
+    expect(loadLastResult(store)).toEqual(result());
+
+    saveLastResult(store, result(), REF);
+    expect(loadLastSavedRef(store)).toEqual(REF);
+  });
+
+  test('בלי פרופיל שמור — saveLastSavedRef לא כותב כלום', () => {
+    const store = memoryStore();
+    saveLastSavedRef(store, REF);
+    expect(store.data.has(LAST_RESULT_KEY)).toBe(false);
+    expect(loadLastSavedRef(store)).toBeNull();
+  });
+
+  test('החלטה 85: שמירה ישנה בלי השדה נטענת, באותה גרסה; שדה פגום מתעלמים ממנו', () => {
+    const old = memoryStore({ [LAST_RESULT_KEY]: JSON.stringify({ version: PROGRESS_VERSION, result: result() }) });
+    expect(loadLastResult(old)).toEqual(result());
+    expect(loadLastSavedRef(old)).toBeNull();
+
+    const bad = memoryStore({
+      [LAST_RESULT_KEY]: JSON.stringify({ version: PROGRESS_VERSION, result: result(), saved: { id: 3 } }),
+    });
+    expect(loadLastResult(bad)).toEqual(result());
+    expect(loadLastSavedRef(bad)).toBeNull();
+  });
+
+  test('נמחקים יחד עם הפרופיל האחרון', () => {
+    const store = memoryStore();
+    saveLastResult(store, result(), REF);
+    clearLastResult(store);
+    expect(loadLastSavedRef(store)).toBeNull();
   });
 });

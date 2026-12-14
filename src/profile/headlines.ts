@@ -32,8 +32,13 @@ const tools = (n: number) => (n === 1 ? 'כלי אחד' : `${COUNT_WORDS[n]} כ�
 const groups = (n: number) => (n === 1 ? 'קבוצה אחת' : `${n === 2 ? 'שתי' : FEM[n]} קבוצות`);
 const someOf = (k: number) => `${FEM[k]} מהן`;
 
+/**
+ * הקבוצה של הפתרון הראשון שאינו AI, גם אם הוא פורץ דרך ("מחוץ למפה") — החלטה 70.
+ * שונה בכוונה מ-`leadGroup` (הארכיטיפ), שמעדיף את פתרון הליבה הראשון (החלטה 42).
+ */
 function mind(p: Profile): string {
-  return p.leadGroup ? MIND[p.leadGroup] : 'חשיבה';
+  const group = p.solutions.find((s) => !s.aiDeclared)?.group;
+  return group ? MIND[group] : 'חשיבה';
 }
 
 const n = (p: Profile) => p.solutions.length;

@@ -54,6 +54,7 @@ export function Challenge({ nickname, resume = null, onFinish }: ChallengeProps)
                 slot={slot}
                 solution={state.accepted.find((a) => a.slot === i)}
                 draft={drafts[i]}
+                verdictCode={state.history.filter((a) => a.slot === i).at(-1)?.code ?? ''}
                 busy={busy || pendingChoice?.slot === i}
                 checking={busy}
                 choosing={pendingChoice?.slot === i}

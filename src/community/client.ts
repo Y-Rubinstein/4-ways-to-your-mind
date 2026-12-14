@@ -6,7 +6,10 @@ import type { AttemptVerdict, ChallengeResult, PrizeChoice } from '../challenge/
 import { parseStats, type CommunityStats } from './stats';
 import { buildRow, toJson } from './summary';
 
-/** מזהה השורה שנשמרה והסוד שמאפשר לעדכן אותה. */
+/**
+ * מזהה השורה שנשמרה והסוד שמאפשר לעדכן אותה. נשמרים גם במכשיר, עם הפרופיל האחרון
+ * (`StoredRef` ב-progress.ts, החלטה 83), כדי שבחירת כרטיס פרס אחרי רענון תגיע לשרת.
+ */
 export interface SavedRef {
   readonly id: string;
   readonly token: string;

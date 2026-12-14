@@ -120,6 +120,24 @@ describe('החלטה 70: כותרת סיכום מתבניות', () => {
     expect(summaryHeadline(p)).toBe('חשיבה מבנית שיודעת מתי לעצור: שתי דרכים, ושתיהן שלך לגמרי.');
   });
 
+  test('הנושא לפי הפתרון הראשון שאינו AI: פורץ דרך ואחריו חשבון — "חשיבה מחוץ למפה"', async () => {
+    let s = createChallenge('n', 0);
+    s = await attempt(s, 0, 'x => "-----7-5".indexOf(x)', 20 * SEC);
+    s = await attempt(s, 1, 'x => 12 - x', 50 * SEC);
+    s = await attempt(s, 2, 'x => x ^ 2', 80 * SEC, { viaWords: true, words: 'xor עם 2' });
+    const p = buildProfile(finishChallenge(s, 500 * SEC));
+    expect(p.archetype).toBe('mathematician'); // הארכיטיפ נשאר לפי פתרון הליבה הראשון (החלטה 42)
+    expect(summaryHeadline(p)).toBe('חשיבה מחוץ למפה שמדברת עברית: שלוש דרכים, אחת מהן במילים.');
+  });
+
+  test('הנושא מדלג על פתרון AI: AI ואחריו ביטים — "חשיבה בינארית"', async () => {
+    let s = createChallenge('n', 0);
+    s = await attempt(s, 0, 'x => 12 - x', 20 * SEC, { paste: true, declared: 'ai' });
+    s = await attempt(s, 1, 'x => x ^ 2', 50 * SEC);
+    const p = buildProfile(finishChallenge(s, 500 * SEC));
+    expect(summaryHeadline(p)).toMatch(/^חשיבה בינארית /);
+  });
+
   test('כל תבנית מייצרת משפט תקין גם על פרופיל אמיתי (בלי undefined)', async () => {
     const p = buildProfile(finishChallenge(await PATHS.transfer(), 500 * SEC));
     for (const t of HEADLINE_TEMPLATES) {

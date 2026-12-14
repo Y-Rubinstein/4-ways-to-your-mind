@@ -5,7 +5,8 @@ import './components/challenge.css';
 import './components/profile.css';
 import { generateNickname, rerollNickname } from './challenge/nickname';
 import {
-  clearLastResult, clearProgress, loadLastResult, loadProgress, saveLastResult, type SavedProgress,
+  clearLastResult, clearProgress, loadLastResult, loadLastSavedRef, loadProgress, saveLastResult, saveLastSavedRef,
+  type SavedProgress,
 } from './challenge/progress';
 import { withPrizeChoices, type ChallengeResult } from './challenge/state';
 import { EnvProvider, defaultEnv, useEnv, type ChallengeEnv } from './components/env';
@@ -42,7 +43,11 @@ function Flow() {
             clearProgress(storage);
             saveLastResult(storage, result);
             setOpen(null);
-            void saveResult(result); // שלב 4: שורה אחת ב-Supabase; בלי מפתחות — לא קורה כלום.
+            // שלב 4: שורה אחת ב-Supabase; בלי מפתחות — לא קורה כלום. המזהה והסוד נשמרים במכשיר
+            // עם הפרופיל, כדי שבחירת כרטיס אחרי רענון תגיע לשרת (החלטה 83).
+            void saveResult(result).then((ref) => {
+              if (ref) saveLastSavedRef(storage, ref);
+            });
             setScreen({ name: 'result', result });
           }}
         />
@@ -54,8 +59,10 @@ function Flow() {
       <ProfileScreen
         result={screen.result}
         onPrizeChoices={(choices) => {
-          saveLastResult(storage, withPrizeChoices(screen.result, choices));
-          void updatePrizeChoices(choices); // update לפי id של השורה שנשמרה
+          // אחרי רענון, המזהה והסוד מגיעים מהמכשיר (החלטה 83). בלעדיהם — השמירה האחרונה בביקור הזה.
+          const ref = loadLastSavedRef(storage);
+          saveLastResult(storage, withPrizeChoices(screen.result, choices), ref);
+          void updatePrizeChoices(choices, ref);
         }}
         onRestart={() => {
           clearLastResult(storage);

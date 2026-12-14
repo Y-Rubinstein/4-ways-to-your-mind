@@ -96,6 +96,8 @@ interface SlotProps {
   readonly slot: SlotState;
   readonly solution: AcceptedSolution | undefined;
   readonly draft: string;
+  /** הקוד של הניסיון האחרון במשבצת — זה שקיבל את המשוב. הדיווח שולח אותו, ולא טיוטה שלא נשלחה (החלטה 67). */
+  readonly verdictCode: string;
   /** המשבצת לא מקבלת פעולות: בדיקה רצה, או שהשאלה על ההדבקה פתוחה. */
   readonly busy: boolean;
   /** בדיקה רצה עכשיו ("בודקים..."). */
@@ -224,7 +226,7 @@ export function Slot(props: SlotProps) {
         </ol>
       )}
       <Feedback verdict={last} notice={props.engineNotice} />
-      <ReportButton code={draft} verdict={last} />
+      <ReportButton code={props.verdictCode} verdict={last} />
       <ExplainInWords
         index={index}
         busy={busy}

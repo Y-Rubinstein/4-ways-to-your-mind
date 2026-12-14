@@ -252,6 +252,28 @@ describe('3. עיתוי בקשת רמז', () => {
     expect(h.evidence).toMatchObject({ early: 2, struggle: 0, middle: 0 });
   });
 
+  test('סעיף א: משבצת שהפתרון שלה הוצהר כ-AI לא נכנסת לתובנה', () => {
+    const r = build([
+      { slot: 0, code: 'x => 12 - x', verdict: accepted('constant-sum', 'direct'), ms: 40 * SEC, hints: ['math-1'], ai: true },
+      { slot: 1, code: 'x => x ^ 2', verdict: accepted('xor-bits', 'deep'), ms: 50 * SEC, hints: ['bool-1'], ai: true },
+      { slot: 2, code: 'x => ({5:7, 7:5})[x]', verdict: accepted('mapping', 'direct'), ms: 30 * SEC },
+    ]);
+    expect(byKind(buildInsights(r), 'hint-timing')).toBeUndefined();
+  });
+
+  test('סעיף א: ניסיונות AI שנפסלו לפני הרמז לא נספרים כמאבק', () => {
+    const steps: Step[] = [0, 1].flatMap((slot): Step[] => [
+      { slot, code: 'x => x', verdict: broken, ms: 2 * SEC, ai: true },
+      { slot, code: 'x => x + 1', verdict: broken, ms: 4 * SEC, ai: true },
+      { slot, code: slot === 0 ? 'x => 12 - x' : 'x => x ^ 2',
+        verdict: slot === 0 ? accepted('constant-sum', 'direct') : accepted('xor-bits', 'deep'),
+        ms: 20 * SEC, hints: [slot === 0 ? 'math-1' : 'bool-1'] },
+    ]);
+    const h = byKind(buildInsights(build(steps)), 'hint-timing')!;
+    expect(h.variant).toBe('early');
+    expect(h.evidence).toMatchObject({ early: 2, struggle: 0 });
+  });
+
   test('hintTiming עם זמן חשיפה: מיד, אחרי מאבק, ובאמצע', () => {
     const [fail] = build([{ slot: 0, code: 'x', verdict: broken, ms: 10 * SEC }]).history;
     // הגזירה הישנה: "לא ברור". הזמן האמיתי: 20 שניות — מיד.

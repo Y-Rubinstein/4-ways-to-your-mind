@@ -268,7 +268,9 @@ function hintTimingInsight(result: ChallengeResult): Insight | null {
   let middle = 0;
   const slots = Math.max(result.hintsBySlot.length, ...result.history.map((a) => a.slot + 1));
   for (let slot = 0; slot < slots; slot++) {
-    const inSlot = result.history.filter((a) => a.slot === slot && !isWithdrawn(a));
+    // "שלו" = בלי AI (spec, סעיף א): משבצת שהפתרון שלה הוצהר כ-AI לא נספרת, וניסיונות AI לא נספרים ככישלונות.
+    if (result.solutions.some((s) => s.slot === slot && s.aiDeclared)) continue;
+    const inSlot = result.history.filter((a) => a.slot === slot && !isWithdrawn(a) && !a.aiDeclared);
     const hinted = (result.hintsBySlot[slot]?.length ?? 0) > 0 || inSlot.some((a) => a.hintsBefore.length > 0);
     if (!hinted) continue;
     const timing = hintTiming(inSlot, firstHintMs(result.hintsBySlot[slot]));

@@ -38,7 +38,7 @@ export interface SolutionSummary {
   readonly equivalentTo: number | null;
   readonly msFromSlotStart: number;
   /**
-   * כל הניסיונות במשבצת שלא התקבלו לפני הפתרון, כולל "דומה מדי" (בלי ניסיונות שהוחלפו).
+   * כל הניסיונות במשבצת שלא התקבלו לפני הפתרון, כולל "דומה מדי", בלי ניסיונות AI ובלי ניסיונות שהוחלפו (החלטה 82).
    * רחב יותר מ-`persistence.rejected`, שלא סופר "דומה מדי".
    */
   readonly failuresBefore: number;
@@ -82,7 +82,8 @@ export interface Profile {
   readonly instinct: { readonly family: FamilyId; readonly group: GroupId; readonly level: LevelId } | null;
   /**
    * הקבוצה המובילה: של פתרון הליבה הראשון שלא הוצהר כ-AI, ואם אין — של הפתרון הראשון שלא הוצהר כ-AI.
-   * null כשאין פתרונות כאלה. ממנה נגזרים הארכיטיפ, הצבע בראש הפרופיל והנושא של כותרת הסיכום.
+   * null כשאין פתרונות כאלה. ממנה נגזרים הארכיטיפ והצבע בראש הפרופיל. הנושא של כותרת הסיכום נקבע
+   * אחרת: לפי הפתרון הראשון שאינו AI, גם אם הוא פורץ דרך (החלטה 70, `headlines.ts`).
    */
   readonly leadGroup: GroupId | null;
   /** קבוצות ליבה בסדר הופעתן, בלי פורץ דרך. */
@@ -161,7 +162,8 @@ function paceOf(ms: number, failures: number): PaceKind {
 function summarize(sol: AcceptedSolution, history: readonly Attempt[]): SolutionSummary {
   const inSlot = history.filter((a) => a.slot === sol.slot);
   const acceptedVerdict = inSlot.find((a) => a.verdict.kind === 'accepted')?.verdict;
-  const failuresBefore = inSlot.filter((a) => a.verdict.kind !== 'accepted' && !isWithdrawn(a)).length;
+  // "ניסיון פסול" לתג "לא מוותר" ולקצב "במאבק": כל מה שלא התקבל, כולל "דומה מדי", בלי AI ובלי "להחליף פתרון" (החלטה 82).
+  const failuresBefore = inSlot.filter((a) => a.verdict.kind !== 'accepted' && !isWithdrawn(a) && !a.aiDeclared).length;
   const levelRank = getLevel(sol.level).rank;
   return {
     slot: sol.slot,
