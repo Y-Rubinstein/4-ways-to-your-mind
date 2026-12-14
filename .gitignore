@@ -8,3 +8,7 @@ dist/
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
+
+# e2e persona walks (e2e/README.md)
+e2e/out/
+e2e/node_modules/

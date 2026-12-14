@@ -1,0 +1,15 @@
+{
+  "name": "demo-breakthrough",
+  "viewport": { "width": 1280, "height": 900 },
+  "steps": [
+    { "type": "start" },
+    { "type": "type", "slot": 1, "code": "x => (5 ** 6).toString(x).length" },
+    { "type": "check", "slot": 1 },
+    { "type": "type", "slot": 2, "code": "x => parseInt((8).toString(x), 4)" },
+    { "type": "check", "slot": 2 },
+    { "type": "type", "slot": 3, "code": "x => Number(\"575\".match(x + \"(.)\")[1])" },
+    { "type": "check", "slot": 3 },
+    { "type": "finish" },
+    { "type": "screenshot", "label": "profile" }
+  ]
+}

@@ -11,5 +11,19 @@ services:
     stdin_open: true
     tty: true
 
+  # Persona walks in a real browser (e2e/README.md). Runs only on demand:
+  #   docker compose run --rm e2e node walk.mjs scenarios/<file>.json
+  e2e:
+    build: ./e2e
+    profiles: ["e2e"]
+    working_dir: /e2e
+    volumes:
+      - ./e2e:/e2e
+      - e2e_node_modules:/e2e/node_modules
+    environment:
+      APP_URL: http://app:5173
+    shm_size: "1gb"
+
 volumes:
   node_modules:
+  e2e_node_modules:

@@ -1,0 +1,9 @@
+{
+  "name": "four-ways-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Persona walks through the real site in a real browser (see README.md).",
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}
