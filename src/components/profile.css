@@ -517,3 +517,20 @@
   border: 1px dashed var(--ink-3);
   background: var(--paper);
 }
+
+/* Insights: lab-notebook margin notes. Signals, not verdicts (specs/stage-5/insights.md). */
+.insights {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.insights li {
+  padding-block: 4px;
+  padding-inline-start: 14px;
+  border-inline-start: 2px solid var(--ink);
+  color: var(--ink-2);
+  line-height: 1.6;
+}

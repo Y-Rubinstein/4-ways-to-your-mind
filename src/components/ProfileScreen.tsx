@@ -5,6 +5,7 @@ import type { ChallengeResult, PrizeChoice } from '../challenge/state';
 import { getFamily, getGroup, type GroupId } from '../engine/families';
 import { summaryHeadline } from '../profile/headlines';
 import { IDEAS } from '../profile/ideas';
+import { buildInsights, pickTopInsights, type Insight } from '../profile/insights';
 import { isOpened, keysLeft, openPrize, prizeCardsFor, prizeKeys, type PrizeCard } from '../profile/prizes';
 import { buildProfile, type Profile } from '../profile/profile';
 import {
@@ -281,6 +282,13 @@ export function ProfileScreen({
   const [openedAt] = useState(() => now());
   const [prizeChoices, setPrizeChoices] = useState<readonly PrizeChoice[]>(() => result.prizeChoices ?? []);
   const [justOpened, setJustOpened] = useState<PrizeCard | null>(null);
+  // Prize insights depend on the live choices, so they come from state, not result (specs/stage-5/insights.md).
+  const insights = useMemo(
+    () => pickTopInsights(buildInsights(result, { prizeChoices })),
+    [result, prizeChoices],
+  );
+  const pathInsights = insights.filter((i) => !i.kind.startsWith('prize-'));
+  const prizeInsights = insights.filter((i) => i.kind.startsWith('prize-'));
   const handleOpen = (card: PrizeCard) => {
     const next = openPrize(prizeChoices, card, prizeKeys(result.solutions), now() - openedAt);
     if (next === prizeChoices) return;
@@ -344,6 +352,8 @@ export function ProfileScreen({
           )}
         </section>
 
+        <InsightList id="insights-title" title={T.insightsTitle} sub={T.insightsSub} items={pathInsights} />
+
         <section className="block" aria-labelledby="solutions-title">
           <h3 id="solutions-title" className="section-title">{T.solutionsTitle}</h3>
           {profile.solutions.length === 0 ? (
@@ -400,6 +410,7 @@ export function ProfileScreen({
         <CommunityPanel result={result} />
 
         <Prizes result={result} choices={prizeChoices} justOpened={justOpened} onOpen={handleOpen} />
+        <InsightList id="prize-insights-title" title={T.prizeInsightsTitle} items={prizeInsights} />
 
         <section className="block">
           <div className="finish-row">
@@ -410,5 +421,21 @@ export function ProfileScreen({
         </section>
       </main>
     </div>
+  );
+}
+
+/** Insights are signals, not diagnoses; strength and evidence stay internal. */
+function InsightList({ id, title, sub, items }: { id: string; title: string; sub?: string; items: readonly Insight[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="block" aria-labelledby={id}>
+      <h3 id={id} className="section-title">{title}</h3>
+      {sub && <p className="muted prizes-sub">{sub}</p>}
+      <ul className="insights">
+        {items.map((i) => (
+          <li key={i.id} data-kind={i.kind}>{i.text}</li>
+        ))}
+      </ul>
+    </section>
   );
 }

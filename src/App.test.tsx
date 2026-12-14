@@ -136,7 +136,7 @@ describe('שלב 3: זרימה מלאה עד מסך הפרופיל (החלטות
     const levels = screen.getByRole('region', { name: 'מסלול הרמות' });
     expect(within(levels).getAllByRole('img', { name: /^רמה:/ })).toHaveLength(4);
     expect(screen.getByRole('region', { name: 'עצמאות' })).toHaveTextContent('4 מתוך 4 נמצאו בלי רמז');
-    expect(screen.getByRole('region', { name: 'מקוריות' })).toHaveTextContent('יחושב בשלב 4');
+    expect(screen.getByRole('region', { name: 'מקוריות' })).toHaveTextContent('ההשוואה מופיעה בהמשך העמוד');
 
     expect(screen.getByText('עצמאי לגמרי')).toBeInTheDocument();
     expect(screen.getByText('רעיון אחד, הרבה כלים')).toBeInTheDocument();

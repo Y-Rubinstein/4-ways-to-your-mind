@@ -1,0 +1,470 @@
+// תובנות אבחוניות: סימנים לסגנון החשיבה מתוך המסלול המלא (החלטה 34, specs/stage-5/insights.md).
+// פונקציות טהורות, בלי React. מחשבות רק מנתונים שכבר נשמרים ב-ChallengeResult,
+// ומחזירות סיכומים בלבד: בלי קוד, בלי טקסט חופשי של המשתמש ובלי רצף הקשות.
+import type { Attempt, ChallengeResult, PrizeChoice } from '../challenge/state';
+import type { HintId } from '../challenge/hints';
+import { getFamily, getLevel, type FamilyId, type GroupId, type LevelId } from '../engine/families';
+import { IDEA_OF, type IdeaId } from './ideas';
+import { buildProfile, type SolutionInsight } from './profile';
+import { INSIGHT_TEXTS as T, STRONG_TEXT } from './insights.texts';
+
+export type { PrizeChoice };
+
+export type InsightKind =
+  | 'trajectory'
+  | 'failure-response'
+  | 'hint-timing'
+  | 'hint-use'
+  | 'prize-direction'
+  | 'prize-pace'
+  | 'step-distance'
+  | 'hidden-equivalence'
+  | 'early-probe'
+  | 'pace-trend';
+
+type EvidenceValue = number | string | boolean | null | readonly (number | string)[];
+
+export interface Insight {
+  /** `${kind}:${variant}`, למשל "failure-response:pivot". */
+  readonly id: string;
+  readonly kind: InsightKind;
+  readonly variant: string;
+  /** 0–1: עד כמה האות חזק וחריג. */
+  readonly strength: number;
+  readonly text: string;
+  /** הנתונים שעליהם התובנה נשענת. סיכומים בלבד. */
+  readonly evidence: Readonly<Record<string, EvidenceValue>>;
+}
+
+// ---- ספים (הצעות להחלטה, specs/stage-5/insights.md) ----
+
+/** pickTopInsights לא מציגה תובנה חלשה מזה. */
+export const MIN_STRENGTH = 0.35;
+/** כמה פתרונות בקוד צריך כדי לדבר על כיוון מסלול. */
+export const TRAJECTORY_MIN = 3;
+/** ניסיונות שנחשבים "נפסל" לעניין התגובה לכישלון. */
+export const FAILURE_KINDS: ReadonlySet<string> = new Set(['similar', 'broken', 'disguised', 'banned']);
+/** מרחק עריכה יחסי: עד כאן "תיקון קטן", ומכאן ומעלה "כיוון אחר". ביניהם — לא נספר. */
+export const REFINE_MAX_DISTANCE = 0.4;
+export const PIVOT_MIN_DISTANCE = 0.6;
+/** רמז "מיד": לפני הניסיון הראשון במשבצת, או בתוך פחות מ-30 שניות. */
+export const EARLY_HINT_MS = 30_000;
+/** רמז "אחרי מאבק": 2 ניסיונות כושלים לפחות לפניו, או יותר מ-2 דקות. */
+export const STRUGGLE_HINT_FAILURES = 2;
+export const STRUGGLE_HINT_MS = 120_000;
+/** החלטיות בכרטיסי הפרס: הבחירה הראשונה. */
+export const PRIZE_QUICK_MS = 30_000;
+export const PRIZE_VERY_QUICK_MS = 15_000;
+export const PRIZE_SLOW_MS = 120_000;
+export const PRIZE_VERY_SLOW_MS = 240_000;
+/** "בדיקה" מוקדמת: ניסיון ראשון במשבצת, broken או syntax, בתוך 15 שניות. */
+export const PROBE_MS = 15_000;
+/** מגמת קצב: היחס בין הפתרון האחרון לראשון. */
+export const PACE_TREND_RATIO = 1.67;
+/** תבנית "שולטת" כשהיא לפחות שני שלישים מהמקרים. */
+export const DOMINANT_RATIO = 2 / 3;
+
+// ---- עזרים ----
+
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n));
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * עוצמה של תבנית שולטת: `major` מתוך `total` מקרים.
+ * מקרה אחד בלבד הוא סימן חלש (0.3, מתחת לסף ההצגה). אחרת: כמה התבנית חד־משמעית, כפול כמה מקרים יש.
+ */
+function dominance(major: number, total: number): number {
+  if (total <= 0) return 0;
+  if (total === 1) return 0.3;
+  const base = (major / total - 0.5) * 2;
+  const support = Math.min(1, 0.5 + total / 8);
+  return clamp01(0.3 + 0.6 * base * support);
+}
+
+function pickText<A extends unknown[]>(strength: number, mild: () => string, strong: (...args: A) => string, ...args: A): string {
+  return strength >= STRONG_TEXT ? strong(...args) : mild();
+}
+
+function make(kind: InsightKind, variant: string, strength: number, text: string, evidence: Insight['evidence']): Insight {
+  return { id: `${kind}:${variant}`, kind, variant, strength: round2(clamp01(strength)), text, evidence };
+}
+
+function isWithdrawn(a: Attempt): boolean {
+  return a.verdict.kind === 'withdrawn';
+}
+
+function hintGroup(id: HintId): GroupId {
+  return id.split('-')[0] as GroupId;
+}
+
+function familyOf(a: Attempt): FamilyId | null {
+  const v = a.verdict;
+  return v.kind === 'accepted' || v.kind === 'similar' ? v.family : null;
+}
+
+/** מרחק עריכה (Levenshtein) חלקי האורך הגדול. רווחים מכווצים; עד 400 תווים לכל צד. */
+export function relativeEditDistance(a: string, b: string): number {
+  const norm = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 400);
+  const x = norm(a);
+  const y = norm(b);
+  const longest = Math.max(x.length, y.length);
+  if (longest === 0) return 0;
+  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= y.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[y.length] / longest;
+}
+
+function rank(level: LevelId): number {
+  return getLevel(level).rank;
+}
+
+// ---- 1. כיוון המסלול ----
+
+export type TrajectoryShape = 'deepening' | 'dive-then-simplify' | 'steady' | 'zigzag';
+
+export function trajectoryShape(levels: readonly LevelId[]): { shape: TrajectoryShape; turns: number } | null {
+  if (levels.length < TRAJECTORY_MIN) return null;
+  const ranks = levels.map(rank);
+  const steps = ranks.slice(1).map((r, i) => Math.sign(r - ranks[i])).filter((d) => d !== 0);
+  let turns = 0;
+  for (let i = 1; i < steps.length; i++) if (steps[i] !== steps[i - 1]) turns++;
+  if (steps.length === 0) return { shape: 'steady', turns };
+  if (turns > 0) return { shape: 'zigzag', turns };
+  return { shape: steps[0] > 0 ? 'deepening' : 'dive-then-simplify', turns };
+}
+
+function trajectory(coded: readonly SolutionInsight[]): Insight | null {
+  const levels = coded.map((s) => s.level);
+  const found = trajectoryShape(levels);
+  if (!found) return null;
+  const ranks = levels.map(rank);
+  const first = levels[0];
+  const last = levels[levels.length - 1];
+  const span = Math.max(...ranks) - Math.min(...ranks);
+  const extra = levels.length - TRAJECTORY_MIN;
+  const evidence = { levels, turns: found.turns, span };
+  switch (found.shape) {
+    case 'steady': {
+      const strength = 0.45 + 0.15 * extra;
+      return make('trajectory', 'steady', strength,
+        pickText(strength, T.trajectory.steady.mild, T.trajectory.steady.strong, levels.length, first), evidence);
+    }
+    case 'deepening': {
+      const strength = 0.35 + 0.15 * (rank(last) - rank(first)) + 0.05 * extra;
+      return make('trajectory', 'deepening', strength,
+        pickText(strength, T.trajectory.deepening.mild, T.trajectory.deepening.strong, first, last), evidence);
+    }
+    case 'dive-then-simplify': {
+      const strength = 0.4 + 0.15 * (rank(first) - rank(last)) + 0.05 * extra;
+      return make('trajectory', 'dive-then-simplify', strength,
+        pickText(strength, T.trajectory.diveThenSimplify.mild, T.trajectory.diveThenSimplify.strong, first, last), evidence);
+    }
+    case 'zigzag': {
+      const strength = 0.3 + 0.15 * found.turns + 0.05 * span;
+      return make('trajectory', 'zigzag', strength,
+        pickText(strength, T.trajectory.zigzag.mild, T.trajectory.zigzag.strong, found.turns), evidence);
+    }
+  }
+}
+
+// ---- 2. תגובה לכישלון ----
+
+export type FailureReaction = 'pivot' | 'refine' | 'unclear';
+
+/** מה עשה המשתמש בניסיון הבא אחרי ניסיון שנפסל. */
+export function failureReaction(failed: Attempt, next: Attempt): FailureReaction {
+  const a = familyOf(failed);
+  const b = familyOf(next);
+  if (a && b) {
+    if (a === b) return 'refine';
+    if (getFamily(a).group !== getFamily(b).group || IDEA_OF[a] !== IDEA_OF[b]) return 'pivot';
+  }
+  const distance = relativeEditDistance(failed.code, next.code);
+  if (distance <= REFINE_MAX_DISTANCE) return 'refine';
+  if (distance >= PIVOT_MIN_DISTANCE) return 'pivot';
+  return 'unclear';
+}
+
+/** ניסיון שנכתב בקוד על ידי המשתמש: לא הוחלף, לא במילים ולא בעבודה עם AI. */
+function ownCodeAttempt(a: Attempt): boolean {
+  return !isWithdrawn(a) && !a.viaWords && !a.aiDeclared;
+}
+
+function failureResponse(history: readonly Attempt[]): Insight | null {
+  let pivots = 0;
+  let refines = 0;
+  let unclear = 0;
+  history.forEach((failed, i) => {
+    if (!FAILURE_KINDS.has(failed.verdict.kind) || !ownCodeAttempt(failed)) return;
+    const next = history.slice(i + 1).find((a) => a.slot === failed.slot && !isWithdrawn(a));
+    if (!next || !ownCodeAttempt(next)) return;
+    const reaction = failureReaction(failed, next);
+    if (reaction === 'pivot') pivots++;
+    else if (reaction === 'refine') refines++;
+    else unclear++;
+  });
+  const total = pivots + refines;
+  if (total === 0) return null;
+  const major = Math.max(pivots, refines);
+  if (total >= 2 && major / total < DOMINANT_RATIO) return null;
+  const strength = dominance(major, total);
+  const evidence = { pivots, refines, unclear };
+  return pivots >= refines
+    ? make('failure-response', 'pivot', strength,
+      pickText(strength, T.failureResponse.pivot.mild, T.failureResponse.pivot.strong, pivots, total), evidence)
+    : make('failure-response', 'refine', strength,
+      pickText(strength, T.failureResponse.refine.mild, T.failureResponse.refine.strong, refines, total), evidence);
+}
+
+// ---- 3. עיתוי בקשת רמז ----
+
+export type HintTiming = 'early' | 'struggle' | 'middle';
+
+/**
+ * מתי נחשף הרמז הראשון במשבצת. אין חותמת זמן לחשיפה, ולכן היא נגזרת מהניסיונות:
+ * הרמז נחשף אחרי הניסיון האחרון שלא ראה רמז, ולפני הראשון שראה.
+ */
+export function hintTiming(slotAttempts: readonly Attempt[]): HintTiming {
+  const before = slotAttempts.filter((a) => a.hintsBefore.length === 0);
+  const after = slotAttempts.find((a) => a.hintsBefore.length > 0);
+  const failuresBefore = before.filter((a) => a.verdict.kind !== 'accepted').length;
+  const atLeastMs = before.length > 0 ? before[before.length - 1].msFromSlotStart : 0;
+  if (failuresBefore >= STRUGGLE_HINT_FAILURES || atLeastMs > STRUGGLE_HINT_MS) return 'struggle';
+  if (before.length === 0 && (after !== undefined || slotAttempts.length === 0)) return 'early';
+  if (after && after.msFromSlotStart < EARLY_HINT_MS) return 'early';
+  return 'middle';
+}
+
+function hintTimingInsight(result: ChallengeResult): Insight | null {
+  let early = 0;
+  let struggle = 0;
+  let middle = 0;
+  const slots = Math.max(result.hintsBySlot.length, ...result.history.map((a) => a.slot + 1));
+  for (let slot = 0; slot < slots; slot++) {
+    const inSlot = result.history.filter((a) => a.slot === slot && !isWithdrawn(a));
+    const hinted = (result.hintsBySlot[slot]?.length ?? 0) > 0 || inSlot.some((a) => a.hintsBefore.length > 0);
+    if (!hinted) continue;
+    const timing = hintTiming(inSlot);
+    if (timing === 'early') early++;
+    else if (timing === 'struggle') struggle++;
+    else middle++;
+  }
+  const total = early + struggle;
+  if (total === 0) return null;
+  const major = Math.max(early, struggle);
+  if (total >= 2 && major / total < DOMINANT_RATIO) return null;
+  const strength = dominance(major, total + middle);
+  const evidence = { early, struggle, middle };
+  return early >= struggle
+    ? make('hint-timing', 'early', strength,
+      pickText(strength, T.hintTiming.early.mild, T.hintTiming.early.strong, early), evidence)
+    : make('hint-timing', 'struggle', strength,
+      pickText(strength, T.hintTiming.struggle.mild, T.hintTiming.struggle.strong, struggle), evidence);
+}
+
+// ---- 4. ניצול רמז ----
+
+function hintUse(own: readonly SolutionInsight[]): Insight | null {
+  const aided = own.filter((s) => s.aided);
+  if (aided.length === 0) return null;
+  // followedHint: אחד הרמזים שנחשפו במשבצת כיוון לקבוצה של הפתרון (profile.ts).
+  const followed = aided.filter((s) => s.followedHint).length;
+  const ownPath = aided.length - followed;
+  const total = aided.length;
+  const evidence = {
+    followed,
+    ownPath,
+    hintGroups: aided.map((s) => [...new Set(s.hintsBefore.map(hintGroup))].join('+')),
+    solutionGroups: aided.map((s) => s.group),
+  };
+  if (ownPath > followed) {
+    // פתרון מכיוון אחר מזה שהרמז הציע הוא חריג יותר, ולכן גם מקרה אחד מוצג (בעדינות).
+    const strength = total === 1 ? 0.4 : dominance(ownPath, total) + 0.05;
+    return make('hint-use', 'own-path', strength,
+      pickText(strength, T.hintUse.ownPath.mild, T.hintUse.ownPath.strong, ownPath, total), evidence);
+  }
+  if (total >= 2 && followed / total < DOMINANT_RATIO) return null;
+  const strength = dominance(followed, total);
+  return make('hint-use', 'guided', strength,
+    pickText(strength, T.hintUse.guided.mild, T.hintUse.guided.strong, followed, total), evidence);
+}
+
+// ---- 5. כרטיסי פרס ----
+
+function prizeDirection(choices: readonly PrizeChoice[], own: readonly SolutionInsight[]): Insight | null {
+  if (choices.length === 0 || own.length === 0) return null;
+  const families = new Set<FamilyId>(own.map((s) => s.family));
+  const ideas = new Set<IdeaId>(own.map((s) => s.idea).filter((i) => i !== 'breakthrough'));
+  const near = choices.filter((c) => families.has(c.familyId) || ideas.has(IDEA_OF[c.familyId])).length;
+  const far = choices.length - near;
+  const total = choices.length;
+  const major = Math.max(near, far);
+  if (total >= 2 && major / total < DOMINANT_RATIO) return null;
+  const strength = dominance(major, total);
+  const evidence = { near, far, firstIsNear: families.has(choices[0].familyId) || ideas.has(IDEA_OF[choices[0].familyId]) };
+  return near >= far
+    ? make('prize-direction', 'deepen', strength,
+      pickText(strength, T.prizeDirection.deepen.mild, T.prizeDirection.deepen.strong, near, total), evidence)
+    : make('prize-direction', 'explore', strength,
+      pickText(strength, T.prizeDirection.explore.mild, T.prizeDirection.explore.strong, far, total), evidence);
+}
+
+function prizePace(choices: readonly PrizeChoice[]): Insight | null {
+  const first = [...choices].sort((a, b) => a.order - b.order)[0];
+  if (!first) return null;
+  const ms = first.msFromProfileOpen;
+  const evidence = { firstChoiceMs: ms, choices: choices.length };
+  if (ms <= PRIZE_QUICK_MS) {
+    const strength = ms <= PRIZE_VERY_QUICK_MS ? 0.6 : 0.4;
+    return make('prize-pace', 'quick', strength,
+      pickText(strength, T.prizePace.quick.mild, T.prizePace.quick.strong, ms), evidence);
+  }
+  if (ms >= PRIZE_SLOW_MS) {
+    const strength = ms >= PRIZE_VERY_SLOW_MS ? 0.6 : 0.4;
+    return make('prize-pace', 'deliberate', strength,
+      pickText(strength, T.prizePace.deliberate.mild, T.prizePace.deliberate.strong, ms), evidence);
+  }
+  return null;
+}
+
+// ---- 6. אותות נוספים ----
+
+/** 0 = אותה קבוצה, 1 = קבוצה אחרת באותו רעיון, 2 = קבוצה אחרת ורעיון אחר. */
+export function stepDistance(a: SolutionInsight, b: SolutionInsight): 0 | 1 | 2 {
+  if (a.group === b.group) return 0;
+  if (a.idea === b.idea && a.idea !== 'breakthrough') return 1;
+  return 2;
+}
+
+function stepDistanceInsight(own: readonly SolutionInsight[]): Insight | null {
+  if (own.length < 3) return null;
+  const distances = own.slice(1).map((s, i) => stepDistance(own[i], s));
+  const pairs = distances.length;
+  const near = distances.filter((d) => d === 0).length;
+  const far = distances.filter((d) => d === 2).length;
+  const evidence = { distances, near, far };
+  if (near / pairs >= DOMINANT_RATIO) {
+    const strength = dominance(near, pairs);
+    return make('step-distance', 'near', strength,
+      pickText(strength, T.stepDistance.near.mild, T.stepDistance.near.strong, near, pairs), evidence);
+  }
+  if (far / pairs >= DOMINANT_RATIO) {
+    // קפיצה רחוקה היא הדרך הנפוצה במשימה (כל קבוצה חדשה היא רעיון חדש), ולכן היא שווה מעט פחות.
+    const strength = dominance(far, pairs) - 0.1;
+    return make('step-distance', 'far', strength,
+      pickText(strength, T.stepDistance.far.mild, T.stepDistance.far.strong, far, pairs), evidence);
+  }
+  return null;
+}
+
+function hiddenEquivalence(own: readonly SolutionInsight[]): Insight | null {
+  const equivalent = own.filter((s) => s.equivalentTo !== null);
+  const count = equivalent.length;
+  if (count === 0) return null;
+  const evidence = { count, slots: equivalent.map((s) => s.slot + 1) };
+  // אחד: 0.45 (נוסח עדין). שניים ומעלה: 0.7 ומעלה (נוסח ברור).
+  const strength = count === 1 ? 0.45 : 0.5 + 0.1 * count;
+  return make('hidden-equivalence', count === 1 ? 'single' : 'multiple', strength,
+    pickText(strength, T.hiddenEquivalence.mild, T.hiddenEquivalence.strong, count), evidence);
+}
+
+function earlyProbe(history: readonly Attempt[]): Insight | null {
+  const slots = new Set<number>();
+  for (const a of history) {
+    if (slots.has(a.slot) || !ownCodeAttempt(a)) continue;
+    const firstInSlot = history.find((h) => h.slot === a.slot && !isWithdrawn(h));
+    if (firstInSlot !== a) continue;
+    if ((a.verdict.kind === 'broken' || a.verdict.kind === 'syntax') && a.msFromSlotStart < PROBE_MS && !a.paste) {
+      slots.add(a.slot);
+    }
+  }
+  const count = slots.size;
+  if (count === 0) return null;
+  const strength = count === 1 ? 0.3 : 0.4 + 0.1 * count;
+  return make('early-probe', 'probe', strength,
+    pickText(strength, T.earlyProbe.probe.mild, T.earlyProbe.probe.strong, count, PROBE_MS),
+    { slots: [...slots].map((s) => s + 1), withinMs: PROBE_MS });
+}
+
+function paceTrend(coded: readonly SolutionInsight[]): Insight | null {
+  if (coded.length < 3) return null;
+  const times = coded.map((s) => Math.max(1, s.msFromSlotStart));
+  const first = times[0];
+  const last = times[times.length - 1];
+  let up = 0;
+  let down = 0;
+  for (let i = 1; i < times.length; i++) {
+    if (times[i] > times[i - 1]) up++;
+    else if (times[i] < times[i - 1]) down++;
+  }
+  const steps = times.length - 1;
+  const ratio = last / first;
+  const evidence = { firstMs: first, lastMs: last, longer: up, shorter: down };
+  // עוצמה לפי כמה פעמים השתנה הקצב (log2), ולפי כמה עקבית המגמה.
+  const magnitude = (r: number) => Math.min(1, Math.log2(r) / 3);
+  if (ratio >= PACE_TREND_RATIO && up / steps >= DOMINANT_RATIO) {
+    const strength = 0.3 + 0.4 * magnitude(ratio) + 0.1 * (up / steps);
+    return make('pace-trend', 'slowing', strength,
+      pickText(strength, T.paceTrend.slowing.mild, T.paceTrend.slowing.strong, first, last), evidence);
+  }
+  if (1 / ratio >= PACE_TREND_RATIO && down / steps >= DOMINANT_RATIO) {
+    const strength = 0.3 + 0.4 * magnitude(1 / ratio) + 0.1 * (down / steps);
+    return make('pace-trend', 'speeding', strength,
+      pickText(strength, T.paceTrend.speeding.mild, T.paceTrend.speeding.strong, first, last), evidence);
+  }
+  return null;
+}
+
+// ---- API ----
+
+/**
+ * כל התובנות שיש להן נתונים, כל אחת עם עוצמה. לא ממיינת ולא מסננת: זה תפקיד pickTopInsights.
+ * `opts.prizeChoices` גובר על `result.prizeChoices` (המסך מחזיק את הבחירות לפני שהן נשמרות).
+ */
+export function buildInsights(result: ChallengeResult, opts?: { prizeChoices?: readonly PrizeChoice[] }): Insight[] {
+  const profile = buildProfile(result);
+  // own: בלי עבודה עם AI (החלטה 50). coded: גם בלי פתרונות במילים, שאין להם רמה (החלטה 48).
+  const own = profile.solutions.filter((s) => !s.aiDeclared);
+  const coded = own.filter((s) => !s.viaWords);
+  const choices = opts?.prizeChoices ?? result.prizeChoices ?? [];
+
+  const process = [failureResponse(result.history), hintTimingInsight(result), earlyProbe(result.history)];
+  // פחות מ-2 פתרונות: אין מסלול לדבר עליו. נשארים רק סימני תהליך מתוך הניסיונות.
+  const path = own.length < 2 ? [] : [
+    trajectory(coded),
+    hintUse(own),
+    prizeDirection(choices, own),
+    prizePace(choices),
+    stepDistanceInsight(own),
+    hiddenEquivalence(own),
+    paceTrend(coded),
+  ];
+  return [...path, ...process].filter((i): i is Insight => i !== null);
+}
+
+/** התובנות החזקות ביותר, לכל היותר אחת מכל סוג, ורק מעל MIN_STRENGTH. */
+export function pickTopInsights(insights: readonly Insight[], max = 5): Insight[] {
+  const seen = new Set<InsightKind>();
+  const picked: Insight[] = [];
+  const sorted = insights
+    .map((insight, index) => ({ insight, index }))
+    .sort((a, b) => b.insight.strength - a.insight.strength || a.index - b.index);
+  for (const { insight } of sorted) {
+    if (picked.length >= max) break;
+    if (insight.strength < MIN_STRENGTH || seen.has(insight.kind)) continue;
+    seen.add(insight.kind);
+    picked.push(insight);
+  }
+  return picked;
+}
